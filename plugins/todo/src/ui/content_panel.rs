@@ -158,9 +158,12 @@ pub fn render_content_panel<V: 'static>(
                         .child(Icon::new(IconName::Plus).size(px(8.0))),
                 )
                 .child(
-                    div()
-                        .flex_1()
-                        .child(Input::new(new_input).appearance(false).bordered(false)),
+                    div().flex_1().child(
+                        Input::new(new_input)
+                            .appearance(false)
+                            .bordered(false)
+                            .text_color(hsla(0.0, 0.0, 0.98, 1.0)),
+                    ),
                 ),
         )
         // 3. 待办条目列表

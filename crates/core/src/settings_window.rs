@@ -47,7 +47,7 @@ pub fn render_settings_titlebar(title: impl Into<SharedString>) -> impl IntoElem
                             unsafe {
                                 windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
                                 windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                                    h.hwnd.get(),
+                                    h.hwnd.get() as _,
                                     windows_sys::Win32::UI::WindowsAndMessaging::WM_NCLBUTTONDOWN,
                                     windows_sys::Win32::UI::WindowsAndMessaging::HTCAPTION as usize,
                                     0,

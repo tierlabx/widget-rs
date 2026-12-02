@@ -27,12 +27,10 @@ unsafe extern "system" fn overlay_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if msg == WM_NCCALCSIZE {
-        if wparam != 0 {
-            // 当 wparam 为 TRUE 时，拦截并返回 0 强制让系统把整个窗口当做客户区，
-            // 彻底消灭左右下的不可见缩放边框（Invisible resize border）带来的缝隙。
-            return 0;
-        }
+    if msg == WM_NCCALCSIZE && wparam != 0 {
+        // 当 wparam 为 TRUE 时，拦截并返回 0 强制让系统把整个窗口当做客户区，
+        // 彻底消灭左右下的不可见缩放边框（Invisible resize border）带来的缝隙。
+        return 0;
     }
 
     if msg == WM_WINDOWPOSCHANGING {
@@ -53,7 +51,9 @@ unsafe extern "system" fn overlay_wnd_proc(
         .get(&(hwnd as isize))
         .unwrap_or(&0);
     if orig != 0 {
-        CallWindowProcW(Some(std::mem::transmute(orig)), hwnd, msg, wparam, lparam)
+        let orig_fn: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT =
+            std::mem::transmute(orig);
+        CallWindowProcW(Some(orig_fn), hwnd, msg, wparam, lparam)
     } else {
         DefWindowProcW(hwnd, msg, wparam, lparam)
     }
@@ -88,7 +88,7 @@ impl Render for BreakOverlay {
             self.styled = true;
             if let Ok(h) = window.window_handle() {
                 if let raw_window_handle::RawWindowHandle::Win32(h) = h.as_raw() {
-                    let hwnd = h.hwnd.get();
+                    let hwnd = h.hwnd.get() as HWND;
                     unsafe {
                         // 记录绑定的物理坐标
                         forced_bounds()
@@ -153,7 +153,7 @@ impl Render for BreakOverlay {
         if !break_active {
             if let Ok(h) = window.window_handle() {
                 if let raw_window_handle::RawWindowHandle::Win32(h) = h.as_raw() {
-                    let hwnd = h.hwnd.get();
+                    let hwnd = h.hwnd.get() as HWND;
                     unsafe {
                         forced_bounds().lock().unwrap().remove(&(hwnd as isize));
                         if let Some(orig) =

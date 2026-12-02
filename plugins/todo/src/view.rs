@@ -10,18 +10,19 @@ use crate::ui::sidebar::{render_sidebar, SidebarProps};
 use crate::ui::tag_modal::{render_tag_modal, TagModalMode, TagModalProps, TagModalState};
 
 pub struct TodoWidget {
-    data: TodoData,
+    pub(crate) data: TodoData,
     new_input: Entity<InputState>,
     _new_input_sub: gpui::Subscription,
-    editing_idx: Option<usize>,
-    edit_input: Entity<InputState>,
+    pub(crate) editing_idx: Option<usize>,
+    pub(crate) edit_input: Entity<InputState>,
     _edit_input_sub: gpui::Subscription,
     tag_name_input: Entity<InputState>,
-    expanded_idx: Option<usize>,
+    pub(crate) expanded_idx: Option<usize>,
     show_completed: bool,
     scroll_handle: ScrollHandle,
     sidebar_scroll_handle: ScrollHandle,
     tag_modal: Option<TagModalState>,
+    _reload_sub: gpui::Subscription,
     _timer: gpui::Task<()>,
 }
 
@@ -92,6 +93,18 @@ impl TodoWidget {
         );
         let tag_name_input =
             cx.new(|cx| InputState::new(window, cx).placeholder("输入分类名称..."));
+        let reload_sub = cx.observe_global::<crate::TodoDataReloadTrigger>(|this, cx| {
+            let should_reload = cx
+                .try_global::<crate::TodoDataReloadTrigger>()
+                .is_some_and(|t| t.0);
+            if should_reload {
+                cx.set_global(crate::TodoDataReloadTrigger(false));
+                let latest_data = TodoModel::load(cx);
+                this.data.reminder_presets = latest_data.reminder_presets;
+                this.data.tags = latest_data.tags;
+                cx.notify();
+            }
+        });
         let timer = spawn_todo_timer(cx.weak_entity(), cx);
 
         Self {
@@ -107,6 +120,7 @@ impl TodoWidget {
             scroll_handle: ScrollHandle::new(),
             sidebar_scroll_handle: ScrollHandle::new(),
             tag_modal: None,
+            _reload_sub: reload_sub,
             _timer: timer,
         }
     }
@@ -119,7 +133,7 @@ impl TodoWidget {
         &mut self.data
     }
 
-    fn finish_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn finish_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.editing_idx = None;
         self.edit_input.update(cx, |state, cx| {
             state.set_value("", window, cx);
@@ -127,7 +141,7 @@ impl TodoWidget {
         window.blur(cx);
     }
 
-    fn commit_edit(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn commit_edit(&mut self, idx: usize, window: &mut Window, cx: &mut Context<Self>) {
         let trimmed = self.edit_input.read(cx).value().trim().to_string();
         if !trimmed.is_empty() {
             if let Some(item) = self.data.items.get_mut(idx) {
@@ -178,15 +192,6 @@ impl widget_core::WidgetContent for TodoWidget {
 
 impl Render for TodoWidget {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let target_fg = gpui::hsla(0.0, 0.0, 0.98, 1.0);
-        let target_muted = gpui::hsla(0.0, 0.0, 0.65, 1.0);
-        let colors = &gpui_component::Theme::global(cx).colors;
-        if colors.foreground != target_fg || colors.muted_foreground != target_muted {
-            let theme_mut = gpui_component::Theme::global_mut(cx);
-            theme_mut.colors.foreground = target_fg;
-            theme_mut.colors.muted_foreground = target_muted;
-        }
-
         let editing_idx = self.editing_idx;
         let expanded_idx = self.expanded_idx;
         let active_tag_id = &self.data.active_tag_id;
@@ -196,80 +201,7 @@ impl Render for TodoWidget {
         let mut pending_elements = Vec::new();
         let mut completed_elements = Vec::new();
 
-        let callbacks = crate::ui::item_card::ItemCardCallbacks {
-            on_toggle_done: std::rc::Rc::new(|this: &mut Self, _, cx, idx| {
-                if let Some(it) = this.data.items.get_mut(idx) {
-                    it.done = !it.done;
-                }
-                TodoModel::save(&this.data, cx);
-                cx.notify();
-            }),
-            on_toggle_expand: std::rc::Rc::new(|this: &mut Self, _, cx, idx| {
-                this.expanded_idx = if this.expanded_idx == Some(idx) {
-                    None
-                } else {
-                    Some(idx)
-                };
-                cx.notify();
-            }),
-            on_start_edit: std::rc::Rc::new(|this: &mut Self, window, cx, idx| {
-                if let Some(item) = this.data.items.get(idx) {
-                    let current = item.text.clone();
-                    this.edit_input.update(cx, |state, cx| {
-                        state.set_value(current, window, cx);
-                    });
-                    this.editing_idx = Some(idx);
-                    cx.notify();
-                }
-            }),
-            on_confirm_edit: std::rc::Rc::new(|this: &mut Self, window, cx, idx| {
-                this.commit_edit(idx, window, cx);
-            }),
-            on_delete_item: std::rc::Rc::new(|this: &mut Self, window, cx, idx| {
-                if this.editing_idx == Some(idx) {
-                    this.finish_editing(window, cx);
-                }
-                if this.expanded_idx == Some(idx) {
-                    this.expanded_idx = None;
-                }
-                if idx < this.data.items.len() {
-                    this.data.items.remove(idx);
-                }
-                TodoModel::save(&this.data, cx);
-                cx.notify();
-            }),
-            on_change_tag: std::rc::Rc::new(|this: &mut Self, _, cx, idx, tag_id| {
-                if let Some(it) = this.data.items.get_mut(idx) {
-                    it.tag_id = tag_id;
-                    TodoModel::save(&this.data, cx);
-                    cx.notify();
-                }
-            }),
-            on_set_reminder: std::rc::Rc::new(|this: &mut Self, _, cx, idx, rule| {
-                if let Some(it) = this.data.items.get_mut(idx) {
-                    it.reminder = rule;
-                    TodoModel::save(&this.data, cx);
-                    cx.notify();
-                }
-            }),
-            on_set_color: std::rc::Rc::new(|this: &mut Self, _, cx, idx, color_idx| {
-                if let Some(it) = this.data.items.get_mut(idx) {
-                    it.gantt_color = color_idx;
-                    TodoModel::save(&this.data, cx);
-                    cx.notify();
-                }
-            }),
-            on_reorder_item: std::rc::Rc::new(|this: &mut Self, window, cx, src_id, dst_id| {
-                if this.data.reorder_item(&src_id, &dst_id) {
-                    if this.editing_idx.is_some() {
-                        this.finish_editing(window, cx);
-                    }
-                    this.expanded_idx = None;
-                    TodoModel::save(&this.data, cx);
-                    cx.notify();
-                }
-            }),
-        };
+        let callbacks = crate::ui::callbacks::build_item_callbacks();
 
         for (idx, item) in self.data.items.iter().enumerate() {
             if active_tag_id != "all" && &item.tag_id != active_tag_id {

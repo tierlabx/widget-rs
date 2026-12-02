@@ -322,19 +322,29 @@ pub fn render_widget_card(
                                         p.enabled = new_enabled;
                                     });
 
-                                    // 系统级控制小组件窗口的显示与隐藏
-                                    let hwnd = widget_core::get_plugin_hwnd(&pid);
-                                    if hwnd != 0 {
-                                        widget_core::show_window_hwnd(hwnd, new_enabled);
-                                    } else if new_enabled {
-                                        let toggle_cb = cx
-                                            .try_global::<widget_core::TogglePluginCallback>()
-                                            .map(|c| c.0.clone());
-                                        if let Some(cb) = toggle_cb {
-                                            let pid_clone = pid.clone();
-                                            cx.defer(move |cx| {
-                                                cb(cx, &pid_clone, true);
-                                            });
+                                    // 通过销毁/重建小组件窗口切换显示与隐藏，避免隐藏态继续占用 D3D11 表面与内存
+                                    if let Some(vis_cb) = cx
+                                        .try_global::<widget_core::SetPluginVisibleCallback>()
+                                        .map(|c| c.0.clone())
+                                    {
+                                        let pid_clone = pid.clone();
+                                        cx.defer(move |cx| {
+                                            vis_cb(cx, &pid_clone, new_enabled);
+                                        });
+                                    } else {
+                                        let hwnd = widget_core::get_plugin_hwnd(&pid);
+                                        if hwnd != 0 {
+                                            widget_core::show_window_hwnd(hwnd, new_enabled);
+                                        } else if new_enabled {
+                                            let toggle_cb = cx
+                                                .try_global::<widget_core::TogglePluginCallback>()
+                                                .map(|c| c.0.clone());
+                                            if let Some(cb) = toggle_cb {
+                                                let pid_clone = pid.clone();
+                                                cx.defer(move |cx| {
+                                                    cb(cx, &pid_clone, true);
+                                                });
+                                            }
                                         }
                                     }
 

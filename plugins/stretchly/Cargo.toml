@@ -21,3 +21,6 @@ windows-sys = { workspace = true, features = [
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 
+[lints]
+workspace = true
+

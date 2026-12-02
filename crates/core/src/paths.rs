@@ -1,5 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{LazyLock, RwLock};
+
+static EXTENSION_DIRS_CACHE: LazyLock<RwLock<Option<Vec<PathBuf>>>> =
+    LazyLock::new(|| RwLock::new(None));
 
 /// 获取应用的项目目录（com.tierlabx.widget-rs）
 pub fn get_project_dirs() -> Option<directories::ProjectDirs> {
@@ -59,12 +63,25 @@ pub fn get_extensions_dir() -> PathBuf {
     ext_dir
 }
 
-/// 获取所有可能存放外部扩展小部件的根目录列表（按优先级排序并去重）
+/// 使扩展目录缓存失效（在重新加载外部扩展时调用）
+pub fn invalidate_extension_dirs_cache() {
+    if let Ok(mut guard) = EXTENSION_DIRS_CACHE.write() {
+        *guard = None;
+    }
+}
+
+/// 获取所有可能存放外部扩展小部件的根目录列表（按优先级排序并去重，带进程级缓存）
 /// 1. 用户应用数据目录：%APPDATA%/tierlabx/widget-rs/extensions
 /// 2. 可执行文件同级目录：<exe_dir>/extensions
 /// 3. 可执行文件资源目录：<exe_dir>/resources/extensions
 /// 4. 当前工作目录（开发环境 cargo run）：./extensions
 pub fn get_all_extension_dirs() -> Vec<PathBuf> {
+    if let Ok(guard) = EXTENSION_DIRS_CACHE.read() {
+        if let Some(cached) = guard.as_ref() {
+            return cached.clone();
+        }
+    }
+
     let mut dirs = Vec::new();
     let mut visited = std::collections::HashSet::new();
 
@@ -96,6 +113,10 @@ pub fn get_all_extension_dirs() -> Vec<PathBuf> {
         push_dir(cwd.join("extensions"));
     }
     push_dir(PathBuf::from("extensions"));
+
+    if let Ok(mut guard) = EXTENSION_DIRS_CACHE.write() {
+        *guard = Some(dirs.clone());
+    }
 
     dirs
 }

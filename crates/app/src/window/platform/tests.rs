@@ -101,7 +101,7 @@ fn topmost_explicit_and_nozorder_flags_are_never_blocked() {
     assert!(!should_block_sibling_zorder_change(
         WIDGET_A,
         0,
-        HWND_TOPMOST,
+        HWND_TOPMOST as isize,
         false,
         WIDGET_B,
         WIDGET_B,
@@ -111,7 +111,7 @@ fn topmost_explicit_and_nozorder_flags_are_never_blocked() {
     assert!(!should_block_sibling_zorder_change(
         WIDGET_A,
         0,
-        HWND_NOTOPMOST,
+        HWND_NOTOPMOST as isize,
         false,
         WIDGET_B,
         WIDGET_B,

@@ -49,8 +49,8 @@ pub fn reposition_all_to_valid_screens(
         // 窗口位置需要修正（离屏或超出工作区）
         unsafe {
             windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos(
-                *hwnd,
-                0,
+                *hwnd as _,
+                std::ptr::null_mut(),
                 nx,
                 ny,
                 nw,

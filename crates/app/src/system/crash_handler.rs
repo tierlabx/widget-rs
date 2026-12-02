@@ -226,7 +226,7 @@ fn show_crash_dialog(cause: &str, paths: &[PathBuf]) {
 
         unsafe {
             MessageBoxW(
-                0,
+                std::ptr::null_mut(),
                 text_wide.as_ptr(),
                 title_wide.as_ptr(),
                 MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND,

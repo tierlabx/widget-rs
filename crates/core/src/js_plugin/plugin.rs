@@ -84,7 +84,8 @@ impl Plugin for JsPlugin {
         cx.open_window(window_options, move |window, cx| {
             let root = runtime.load(&root_dir, window, cx);
             let content = cx.new(|_| JsWidgetContent::new(manifest, root));
-            cx.new(|_| WidgetWindow::new(content))
+            let widget_window = cx.new(|_| WidgetWindow::new(content));
+            cx.new(|cx| gpui_component::Root::new(widget_window, window, cx))
         })
         .expect("创建 JS 小组件窗口失败")
         .into()

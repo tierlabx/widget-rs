@@ -4,11 +4,13 @@ mod tests {
 
     #[test]
     fn test_stretchly_state_transitions() {
-        let mut config = StretchlyConfig::default();
-        config.mini_break_interval = 1200; // 20 min
-        config.mini_break_duration = 20;
-        config.long_break_interval = 2400; // 2 mini breaks per long break
-        config.long_break_duration = 300;
+        let config = StretchlyConfig {
+            mini_break_interval: 1200, // 20 min
+            mini_break_duration: 20,
+            long_break_interval: 2400, // 2 mini breaks per long break
+            long_break_duration: 300,
+            ..Default::default()
+        };
 
         let mut model = StretchlyModel::new(Some(config));
         assert_eq!(model.state, BreakState::Working);

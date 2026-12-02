@@ -21,12 +21,20 @@ pub struct WindowManager {
 
 impl Global for WindowManager {}
 
+/// 延迟触发堆内存回收（等待 GPUI 窗口彻底 drop 后归还闲置页）
+fn schedule_memory_trim(cx: &App, delay_ms: u64) {
+    cx.spawn(async move |cx| {
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(delay_ms))
+            .await;
+        let _ = cx;
+        widget_core::trim_process_memory();
+    })
+    .detach();
+}
+
 impl WindowManager {
-    /// 初始化窗口管理器和主窗口
-    ///
-    /// - 注册全局 UI 状态
-    /// - 实例化并打开主窗口
-    /// - 将 WindowManager 自身保存至应用的全局状态中
+    /// 初始化窗口管理器并在非静默启动时按需创建主控制面板窗口
     pub fn init(cx: &mut App) {
         let mut plugin_loaded = std::collections::HashMap::new();
         let mut plugin_enabled = std::collections::HashMap::new();
@@ -44,7 +52,7 @@ impl WindowManager {
             .unwrap_or(false);
 
         cx.set_global(widget_core::UIState {
-            is_visible: !silent_start,
+            is_visible: false,
             is_edit_mode: false,
             plugin_loaded,
             plugin_enabled,
@@ -53,7 +61,53 @@ impl WindowManager {
             main_window: None,
             main_hwnd: 0,
             widget_windows: HashMap::new(),
-            is_visible: !silent_start,
+            is_visible: false,
+        });
+
+        if !silent_start {
+            Self::open_main_window(cx);
+        }
+    }
+
+    /// 按需打开主控制面板窗口（若窗口已存在则激活恢复，否则新建）
+    pub fn open_main_window(cx: &mut App) -> bool {
+        let (existing_handle, existing_hwnd) = cx
+            .try_global::<Self>()
+            .map(|wm| (wm.main_window, wm.main_hwnd))
+            .unwrap_or((None, 0));
+
+        if existing_handle.is_some()
+            && existing_hwnd != 0
+            && unsafe {
+                windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(existing_hwnd as _) != 0
+            }
+        {
+            unsafe {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{
+                    IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+                };
+                let hwnd = existing_hwnd as windows_sys::Win32::Foundation::HWND;
+                if IsIconic(hwnd) != 0 {
+                    ShowWindow(hwnd, SW_RESTORE);
+                } else {
+                    ShowWindow(hwnd, SW_SHOW);
+                }
+                SetForegroundWindow(hwnd);
+            }
+            cx.update_global::<Self, _>(|wm, _| {
+                wm.is_visible = true;
+            });
+            cx.update_global::<widget_core::UIState, _>(|s, _| {
+                s.is_visible = true;
+            });
+            crate::lifecycle::wake_tray_loop();
+            return true;
+        }
+
+        cx.update_global::<Self, _>(|wm, _| {
+            wm.main_window = None;
+            wm.main_hwnd = 0;
+            wm.is_visible = false;
         });
 
         let options = WindowOptions {
@@ -71,25 +125,26 @@ impl WindowManager {
             ..Default::default()
         };
 
-        let window = cx
-            .open_window(options, |window, cx| {
-                if silent_start {
-                    use raw_window_handle::HasWindowHandle;
-                    if let Ok(wh) = window.window_handle() {
-                        if let raw_window_handle::RawWindowHandle::Win32(h) = wh.as_raw() {
-                            unsafe {
-                                windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
-                                    h.hwnd.get(),
-                                    windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE,
-                                );
-                            }
-                        }
-                    }
-                }
-                let view = cx.new(|_| MainWindow::new());
-                cx.new(|cx| gpui_component::Root::new(view, window, cx))
-            })
-            .unwrap();
+        let Ok(window) = cx.open_window(options, |window, cx| {
+            // 系统级关闭（Alt+F4 / WM_CLOSE / 任务栏关闭）时同步清理句柄并允许真销毁释放显存与内存
+            window.on_window_should_close(cx, |_win, cx| {
+                cx.update_global::<Self, _>(|wm, _| {
+                    wm.main_window = None;
+                    wm.main_hwnd = 0;
+                    wm.is_visible = false;
+                });
+                cx.update_global::<widget_core::UIState, _>(|s, _| {
+                    s.is_visible = false;
+                });
+                crate::lifecycle::wake_tray_loop();
+                schedule_memory_trim(cx, 200);
+                true
+            });
+            let view = cx.new(|_| MainWindow::new());
+            cx.new(|cx| gpui_component::Root::new(view, window, cx))
+        }) else {
+            return false;
+        };
 
         let mut main_hwnd = 0isize;
         let _ = window.update(cx, |_, win, _| {
@@ -101,29 +156,75 @@ impl WindowManager {
             }
         });
 
-        if silent_start && main_hwnd != 0 {
+        if main_hwnd != 0 {
+            println!("[main] 主窗口 HWND = {}", main_hwnd);
             unsafe {
-                windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
-                    main_hwnd,
-                    windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE,
-                );
+                windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(main_hwnd as _);
             }
         }
 
-        cx.update_global::<Self, _>(|wm, _cx| {
+        cx.update_global::<Self, _>(|wm, _| {
             wm.main_window = Some(window);
             wm.main_hwnd = main_hwnd;
+            wm.is_visible = true;
         });
+        cx.update_global::<widget_core::UIState, _>(|s, _| {
+            s.is_visible = true;
+        });
+        crate::lifecycle::wake_tray_loop();
+        true
+    }
+
+    /// 真销毁主控制面板窗口，释放 D3D11 SwapChain 与视图树并在随后归还闲置堆内存
+    pub fn close_main_window(cx: &mut App) {
+        let handle = cx.update_global::<Self, _>(|wm, _| {
+            wm.main_hwnd = 0;
+            wm.is_visible = false;
+            wm.main_window.take()
+        });
+        cx.update_global::<widget_core::UIState, _>(|s, _| {
+            s.is_visible = false;
+        });
+        if let Some(h) = handle {
+            let _ = h.update(cx, |_, win, _| {
+                win.remove_window();
+            });
+        }
+        crate::lifecycle::wake_tray_loop();
+        cx.refresh_windows();
+        schedule_memory_trim(cx, 200);
+    }
+
+    /// 切换主控制面板：可见时真销毁释放资源，关闭或最小化时打开/恢复
+    pub fn toggle_main_window(cx: &mut App) -> bool {
+        let (has_handle, hwnd) = cx
+            .try_global::<Self>()
+            .map(|wm| (wm.main_window.is_some(), wm.main_hwnd))
+            .unwrap_or((false, 0));
+
+        let is_currently_visible = has_handle
+            && hwnd != 0
+            && unsafe {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{
+                    IsIconic, IsWindow, IsWindowVisible,
+                };
+                let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
+                IsWindow(hwnd_ptr) != 0 && IsWindowVisible(hwnd_ptr) != 0 && IsIconic(hwnd_ptr) == 0
+            };
+
+        if is_currently_visible {
+            Self::close_main_window(cx);
+            false
+        } else {
+            Self::open_main_window(cx)
+        }
     }
 
     /// 注册插件窗口
     ///
-    /// 将插件窗口记录到 `widget_windows` 字典中。初始时如果无法直接读取 HWND，则记录为 0。
+    /// 将插件窗口记录到 `widget_windows` 字典中。初始时以 0 作为 HWND 占位，待窗口就绪后填入真实句柄。
     pub fn register_widget_window(&mut self, id: &str, handle: AnyWindowHandle) {
-        // 尝试从窗口句柄中提取 HWND，默认先给 0
-        let hwnd = Self::extract_hwnd(&handle);
-        self.widget_windows
-            .insert(id.to_string(), (handle, hwnd, 0));
+        self.widget_windows.insert(id.to_string(), (handle, 0, 0));
     }
 
     /// 移除插件窗口记录。
@@ -135,26 +236,6 @@ impl WindowManager {
                 "[WindowManager] 已移除插件 {} 窗口记录（保留系统桌面宿主 HWND: {}）",
                 id, owner_hwnd
             );
-        }
-    }
-
-    /// 从 `AnyWindowHandle` 中尝试提取 Win32 HWND
-    ///
-    /// 注意：`AnyWindowHandle` 无法在此处直接安全地同步读取句柄。
-    /// 这里的处理逻辑是先返回 0 作为占位符，等到插件窗口首次实际渲染或异步流程中，
-    /// 再调用 `set_hwnd` 进行真实 HWND 的更新。
-    fn extract_hwnd(handle: &AnyWindowHandle) -> isize {
-        let _ = handle;
-        0
-    }
-
-    /// 更新已注册的插件 HWND
-    ///
-    /// 此方法通常在插件窗口渲染完成、可以通过底层 API 拿到真正系统句柄后调用。
-    #[allow(dead_code)]
-    pub fn set_hwnd(&mut self, id: &str, hwnd: isize) {
-        if let Some(entry) = self.widget_windows.get_mut(id) {
-            entry.1 = hwnd;
         }
     }
 
@@ -255,77 +336,6 @@ impl WindowManager {
         store.save_config(&config);
     }
 
-    /// 获取指定插件的 Win32 HWND
-    ///
-    /// 返回 `0` 表示插件不存在或 HWND 尚未加载。这主要用于在异步任务中安全地引用底层窗口句柄，
-    /// 而无需锁定/借用整个 `WindowManager` 或 `Context`。
-    #[allow(dead_code)]
-    pub fn get_plugin_hwnd(&self, plugin_id: &str) -> isize {
-        self.widget_windows
-            .iter()
-            .find(|(k, _)| **k == plugin_id)
-            .map(|(_, (_, hwnd, _))| *hwnd)
-            .unwrap_or(0)
-    }
-
-    /// 控制特定窗口（基于 HWND）的可见性
-    ///
-    /// 此方法纯通过底层 Win32 API 操作，不依赖应用生命周期机制。
-    #[allow(dead_code)]
-    pub fn show_plugin_window(hwnd: isize, visible: bool) {
-        crate::window::platform::windows::show_plugin_window(hwnd, visible);
-    }
-
-    /// 应用"始终置顶"设置到所有插件窗口
-    #[allow(dead_code)]
-    pub fn apply_always_on_top(&self, always_on_top: bool) {
-        crate::window::platform::windows::apply_always_on_top(&self.widget_windows, always_on_top);
-    }
-
-    /// 获取主窗口的 HWND（避免在 update_global 闭包内嵌套调用）
-    #[allow(dead_code)]
-    pub fn get_main_hwnd(&self) -> isize {
-        // 只能通过已存储的值，或者在外部通过 window.update 读取
-        // 这里返回 0 占位，主窗口 HWND 通过 toggle_main_window_win32 外部传入
-        0
-    }
-
-    /// 通过 Win32 API 切换主窗口可见性，不持有 cx borrow
-    /// 返回：(next_visible, hwnd)
-    #[allow(dead_code)]
-    pub fn compute_next_visible(&mut self) -> bool {
-        !self.is_visible
-    }
-
-    /// 更新 is_visible 字段
-    #[allow(dead_code)]
-    pub fn set_visible(&mut self, visible: bool) {
-        self.is_visible = visible;
-    }
-
-    /// 切换主窗口显示/隐藏
-    ///
-    /// 此方法是纯粹基于系统底层 Win32 API (`ShowWindow`, `IsIconic` 等) 的实现，
-    /// 能有效规避在部分操作闭包中获取框架级别 Window 可变引用造成的借用冲突。
-    /// （前提：必须已通过某种方式正确设置了 `self.main_hwnd`）
-    pub fn toggle_main_window_win32(&mut self) -> bool {
-        let next_visible = crate::window::platform::windows::toggle_main_window_win32(
-            self.main_hwnd,
-            self.is_visible,
-        );
-        self.is_visible = next_visible;
-        if !next_visible {
-            widget_core::trim_process_memory();
-        }
-        next_visible
-    }
-
-    /// 兼容旧接口（托盘事件中使用），已迁移为 toggle_main_window_win32
-    #[allow(dead_code)]
-    pub fn toggle_main_window(&mut self, _cx: &mut App) {
-        self.toggle_main_window_win32();
-    }
-
     /// 将所有离屏或超出工作区的插件窗口归位到最近的有效显示器工作区内
     ///
     /// 在收到 `WM_DISPLAYCHANGE`（显示器接入/拔出/分辨率变更）后调用，
@@ -334,7 +344,6 @@ impl WindowManager {
     /// 策略：
     /// - 若窗口仍在某显示器工作区内 → 无需操作
     /// - 若窗口完全离屏（副屏已拔除）→ `find_best_monitor` 回退到主屏，`clamp_to_work_area` 归位
-    /// 将所有离屏或超出工作区的插件窗口归位到最近的有效显示器工作区内
     pub fn reposition_all_to_valid_screens(&self, cx: &mut App) {
         crate::window::reposition::reposition_all_to_valid_screens(&self.widget_windows, cx);
     }

@@ -80,6 +80,9 @@ fn nav_item(
     let active = page == current;
     let handler = cx.listener(move |this, _: &ClickEvent, _, cx| {
         this.nav_page = page;
+        if page == NavPage::Settings {
+            this.logs_snapshot = None;
+        }
         cx.notify();
     });
     div()

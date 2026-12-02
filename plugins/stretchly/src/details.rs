@@ -35,7 +35,7 @@ pub fn render_details_card(
                         .text_xs()
                         .text_color(rgb(0x38bdf8))
                         .font_weight(FontWeight::MEDIUM)
-                        .child("💡 建议:"),
+                        .child("建议:"),
                 )
                 .child(
                     div()

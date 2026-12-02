@@ -22,12 +22,16 @@ pub(crate) fn render_content_panel(
     let show_palette = view.show_palette;
     let images = &view.data.current().images;
 
-    // 半透明文字色
-    let h = ((theme.text_hex >> 16) & 0xFF) as f32 / 255.0;
-    let s = ((theme.text_hex >> 8) & 0xFF) as f32 / 255.0;
-    let l = (theme.text_hex & 0xFF) as f32 / 255.0;
-    let text_muted = hsla(h / 360.0, s, l, 0.55);
-    let text_faint = hsla(h / 360.0, s, l, 0.28);
+    let text_muted = if theme.is_dark {
+        hsla(0.0, 0.0, 0.85, 1.0)
+    } else {
+        hsla(0.0, 0.0, 0.22, 1.0)
+    };
+    let text_faint = if theme.is_dark {
+        hsla(0.0, 0.0, 0.72, 0.55)
+    } else {
+        hsla(0.0, 0.0, 0.25, 0.45)
+    };
 
     div()
         .flex_1()
@@ -62,7 +66,8 @@ pub(crate) fn render_content_panel(
                         .child(
                             Input::new(&view.title_input)
                                 .appearance(false)
-                                .bordered(false),
+                                .bordered(false)
+                                .text_color(text_muted),
                         ),
                 )
                 .child(
@@ -216,7 +221,8 @@ pub(crate) fn render_content_panel(
                     Textarea::new(&view.input)
                         .appearance(false)
                         .bordered(false)
-                        .size_full(),
+                        .size_full()
+                        .text_color(text_color),
                 ),
         )
 }

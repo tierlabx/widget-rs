@@ -71,7 +71,7 @@ fn wait_for_process_exit(pid: u32, timeout: Duration) {
     #[cfg(windows)]
     unsafe {
         let handle = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
-        if handle != 0 {
+        if !handle.is_null() {
             let timeout_ms = timeout.as_millis().min(u32::MAX as u128) as u32;
             let _ = WaitForSingleObject(handle, timeout_ms);
             let _ = CloseHandle(handle);

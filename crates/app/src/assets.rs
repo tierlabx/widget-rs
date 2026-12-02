@@ -1,5 +1,6 @@
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../../assets"]
+#[include = "logos/*"]
 pub struct LocalAssets;
 
 pub struct AppAssets;
@@ -10,7 +11,12 @@ impl gpui::AssetSource for AppAssets {
             return Ok(Some(file.data));
         }
 
-        // 优先尝试作为磁盘文件读取
+        // 优先查询框架内置图标资源，命中后直接返回，避免每次渲染内置图标触发磁盘扫描
+        if let Ok(Some(builtin)) = gpui_kit_assets::Assets.load(path) {
+            return Ok(Some(builtin));
+        }
+
+        // 尝试作为本地磁盘文件读取
         let direct_path = std::path::Path::new(path);
         if direct_path.is_file() {
             if let Ok(bytes) = std::fs::read(direct_path) {
@@ -18,7 +24,7 @@ impl gpui::AssetSource for AppAssets {
             }
         }
 
-        // 遍历所有已知的扩展存放目录（支持打包安装后的 AppData、安装包目录及本地开发目录）
+        // 遍历已缓存的扩展存放目录
         for base_dir in widget_core::get_all_extension_dirs() {
             // 1. 尝试直接相对扩展根目录查找（例如 extensions/icons/xxx.png）
             let direct_ext = base_dir.join(path);
@@ -41,7 +47,7 @@ impl gpui::AssetSource for AppAssets {
             }
         }
 
-        gpui_kit_assets::Assets.load(path)
+        Ok(None)
     }
 
     fn list(&self, path: &str) -> gpui::Result<Vec<gpui::SharedString>> {

@@ -340,6 +340,9 @@ fn menu_sub_item(
     let active = tab == current;
     let handler = cx.listener(move |this, _: &ClickEvent, _, cx| {
         this.settings_tab = tab;
+        if tab == SettingsTab::Logs {
+            this.logs_snapshot = None;
+        }
         cx.notify();
     });
 

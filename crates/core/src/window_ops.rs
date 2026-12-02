@@ -8,7 +8,7 @@ pub fn start_window_drag(window: &mut Window) {
             unsafe {
                 windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
                 windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                    h.hwnd.get(),
+                    h.hwnd.get() as _,
                     windows_sys::Win32::UI::WindowsAndMessaging::WM_NCLBUTTONDOWN,
                     windows_sys::Win32::UI::WindowsAndMessaging::HTCAPTION as usize,
                     0,
@@ -23,7 +23,7 @@ pub fn update_window_edit_mode(window: &mut Window, is_edit_mode: bool) {
     use raw_window_handle::HasWindowHandle;
     if let Ok(handle) = HasWindowHandle::window_handle(window) {
         if let raw_window_handle::RawWindowHandle::Win32(h) = handle.as_raw() {
-            let hwnd = h.hwnd.get();
+            let hwnd = h.hwnd.get() as windows_sys::Win32::Foundation::HWND;
             unsafe {
                 use windows_sys::Win32::UI::WindowsAndMessaging::{
                     GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED,
@@ -35,7 +35,7 @@ pub fn update_window_edit_mode(window: &mut Window, is_edit_mode: bool) {
                         SetWindowLongW(hwnd, GWL_STYLE, style | WS_THICKFRAME as i32);
                         SetWindowPos(
                             hwnd,
-                            0,
+                            std::ptr::null_mut(),
                             0,
                             0,
                             0,
@@ -47,7 +47,7 @@ pub fn update_window_edit_mode(window: &mut Window, is_edit_mode: bool) {
                     SetWindowLongW(hwnd, GWL_STYLE, style & !(WS_THICKFRAME as i32));
                     SetWindowPos(
                         hwnd,
-                        0,
+                        std::ptr::null_mut(),
                         0,
                         0,
                         0,
@@ -105,40 +105,42 @@ pub fn find_desktop_owner_hwnd() -> isize {
         use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, FindWindowW};
 
         let progman = FindWindowW(windows_sys::core::w!("Progman"), std::ptr::null());
-        if progman != 0
-            && FindWindowExW(
+        if !progman.is_null()
+            && !FindWindowExW(
                 progman,
-                0,
+                std::ptr::null_mut(),
                 windows_sys::core::w!("SHELLDLL_DefView"),
                 std::ptr::null(),
-            ) != 0
+            )
+            .is_null()
         {
-            return progman;
+            return progman as isize;
         }
 
-        let mut worker = 0isize;
+        let mut worker = std::ptr::null_mut();
         loop {
             worker = FindWindowExW(
-                0,
+                std::ptr::null_mut(),
                 worker,
                 windows_sys::core::w!("WorkerW"),
                 std::ptr::null(),
             );
-            if worker == 0 {
+            if worker.is_null() {
                 break;
             }
-            if FindWindowExW(
+            if !FindWindowExW(
                 worker,
-                0,
+                std::ptr::null_mut(),
                 windows_sys::core::w!("SHELLDLL_DefView"),
                 std::ptr::null(),
-            ) != 0
+            )
+            .is_null()
             {
-                return worker;
+                return worker as isize;
             }
         }
 
-        progman
+        progman as isize
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -162,6 +164,8 @@ pub fn set_window_always_on_top(hwnd: isize, always_on_top: bool) {
             BringWindowToTop, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, HWND_NOTOPMOST,
             HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
         };
+
+        let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
 
         // 显式允许本次 Z 序变更，避免窗口过程拦截
         ALLOW_EXPLICIT_ZORDER.store(true, Ordering::SeqCst);
@@ -217,6 +221,7 @@ pub fn set_window_mouse_passthrough(hwnd: isize, passthrough: bool) {
             GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
             SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_LAYERED, WS_EX_TRANSPARENT,
         };
+        let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
         let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
         if passthrough {
             SetWindowLongW(
@@ -231,7 +236,7 @@ pub fn set_window_mouse_passthrough(hwnd: isize, passthrough: bool) {
         // 必须调用 SetWindowPos 并带有 SWP_FRAMECHANGED 才能让窗口样式立即生效
         SetWindowPos(
             hwnd,
-            0,
+            std::ptr::null_mut(),
             0,
             0,
             0,
@@ -250,9 +255,9 @@ pub fn show_window_hwnd(hwnd: isize, visible: bool) {
     unsafe {
         use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE, SW_SHOW};
         if visible {
-            ShowWindow(hwnd, SW_SHOW);
+            ShowWindow(hwnd as _, SW_SHOW);
         } else {
-            ShowWindow(hwnd, SW_HIDE);
+            ShowWindow(hwnd as _, SW_HIDE);
         }
     }
 }

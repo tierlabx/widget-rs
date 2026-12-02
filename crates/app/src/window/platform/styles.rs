@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::RwLock;
 use widget_core::AppConfig;
 
 use super::windows::{plugin_wnd_proc, WND_PROCS};
@@ -7,6 +7,7 @@ use super::windows::{plugin_wnd_proc, WND_PROCS};
 ///
 /// 使用与 stretchly 遮罩相同的纯净 Win32 样式，不注入破坏 DirectComposition 的 Parent 窗口。
 pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConfig>) -> isize {
+    let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
     unsafe {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             GetWindowLongW, SetWindowLongPtrW, SetWindowLongW, SetWindowPos, GWLP_WNDPROC,
@@ -16,9 +17,9 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
         };
 
         // 1. 纯净设置 Window Style（清除最小化/最大化按钮样式，防止系统将其视作可最小化窗口）
-        let style = GetWindowLongW(hwnd, GWL_STYLE);
+        let style = GetWindowLongW(hwnd_ptr, GWL_STYLE);
         SetWindowLongW(
-            hwnd,
+            hwnd_ptr,
             GWL_STYLE,
             (style
                 & !(WS_CAPTION as i32)
@@ -31,9 +32,9 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
         );
 
         // 2. 纯净设置 Extended Style（保留 TOOLWINDOW，清除 APPWINDOW 与无用边框）
-        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+        let ex_style = GetWindowLongW(hwnd_ptr, GWL_EXSTYLE);
         SetWindowLongW(
-            hwnd,
+            hwnd_ptr,
             GWL_EXSTYLE,
             (ex_style | WS_EX_TOOLWINDOW as i32)
                 & !(WS_EX_APPWINDOW as i32)
@@ -43,25 +44,13 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
 
         // 3. 【核心能力】将 DWM 客户区玻璃拓展到全窗口
         // 消除默认白色客户区，使 DirectComposition Alpha 直通桌面壁纸，避免启动闪白与背景断层
-        #[allow(non_camel_case_types)]
-        #[repr(C)]
-        struct MARGINS {
-            cx_left_width: i32,
-            cx_right_width: i32,
-            cy_top_height: i32,
-            cy_bottom_height: i32,
-        }
-
-        let margins = MARGINS {
-            cx_left_width: -1,
-            cx_right_width: -1,
-            cy_top_height: -1,
-            cy_bottom_height: -1,
+        let margins = windows_sys::Win32::UI::Controls::MARGINS {
+            cxLeftWidth: -1,
+            cxRightWidth: -1,
+            cyTopHeight: -1,
+            cyBottomHeight: -1,
         };
-        windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea(
-            hwnd,
-            &margins as *const _ as *const _,
-        );
+        windows_sys::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea(hwnd_ptr, &margins);
 
         // 4. 【核心能力】彻底覆盖并清除 GPUI Windows 平台默认注入的 ACCENT_ENABLE_TRANSPARENTGRADIENT
         // 确保插件自定义主题、便签多主题色卡与毛玻璃半透明背景 100% 准确呈现
@@ -80,13 +69,15 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
             data_size: usize,
         }
 
-        type SetWindowCompositionAttributeFn =
-            unsafe extern "system" fn(isize, *mut WindowCompositionAttributeData) -> i32;
+        type SetWindowCompositionAttributeFn = unsafe extern "system" fn(
+            windows_sys::Win32::Foundation::HWND,
+            *mut WindowCompositionAttributeData,
+        ) -> i32;
 
         let user32 = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(
             windows_sys::core::w!("user32.dll"),
         );
-        if user32 != 0 {
+        if !user32.is_null() {
             let func_ptr = windows_sys::Win32::System::LibraryLoader::GetProcAddress(
                 user32,
                 windows_sys::core::s!("SetWindowCompositionAttribute"),
@@ -104,13 +95,13 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
                     p_data: &mut accent as *mut _ as *mut std::ffi::c_void,
                     data_size: std::mem::size_of::<AccentPolicy>(),
                 };
-                set_fn(hwnd, &mut data);
+                set_fn(hwnd_ptr, &mut data);
             }
         }
 
         SetWindowPos(
-            hwnd,
-            0,
+            hwnd_ptr,
+            std::ptr::null_mut(),
             0,
             0,
             0,
@@ -128,11 +119,11 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
         let desktop_owner = widget_core::find_desktop_owner_hwnd();
         if desktop_owner != 0 {
             use windows_sys::Win32::UI::WindowsAndMessaging::GWLP_HWNDPARENT;
-            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_owner);
+            SetWindowLongPtrW(hwnd_ptr, GWLP_HWNDPARENT, desktop_owner);
             // 挂载桌面宿主后必须刷新帧，让 DWM 在多屏场景下重新评估窗口坐标系
             SetWindowPos(
-                hwnd,
-                0,
+                hwnd_ptr,
+                std::ptr::null_mut(),
                 0,
                 0,
                 0,
@@ -142,28 +133,24 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
         }
 
         // 6. 注入自定义窗口过程
-        let old_proc = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, plugin_wnd_proc as *const () as isize);
+        let old_proc = SetWindowLongPtrW(
+            hwnd_ptr,
+            GWLP_WNDPROC,
+            plugin_wnd_proc as *const () as isize,
+        );
         if old_proc != 0 {
-            let procs = WND_PROCS.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
-            procs.lock().unwrap().insert(hwnd, old_proc);
+            let procs = WND_PROCS.get_or_init(|| RwLock::new(std::collections::HashMap::new()));
+            procs.write().unwrap().insert(hwnd, old_proc);
         }
 
-        // 7. 【核心能力】恢复独立设置（置顶使用 HWND_TOPMOST/HWND_NOTOPMOST，鼠标穿透使用 WS_EX_TRANSPARENT）
+        // 7. 【核心能力】恢复独立设置（仅在置顶或鼠标穿透开启时应用；普通状态已在第 5 步挂载桌面宿主）
         if let Some(cfg) = config {
             if let Some(plugin_cfg) = cfg.plugins.get(id) {
-                widget_core::set_window_always_on_top(hwnd, plugin_cfg.always_on_top);
-
+                if plugin_cfg.always_on_top {
+                    widget_core::set_window_always_on_top(hwnd, true);
+                }
                 if plugin_cfg.mouse_passthrough {
-                    use windows_sys::Win32::UI::WindowsAndMessaging::{
-                        GetWindowLongW, SetWindowLongW, GWL_EXSTYLE, WS_EX_LAYERED,
-                        WS_EX_TRANSPARENT,
-                    };
-                    let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
-                    SetWindowLongW(
-                        hwnd,
-                        GWL_EXSTYLE,
-                        style | WS_EX_TRANSPARENT as i32 | WS_EX_LAYERED as i32,
-                    );
+                    widget_core::set_window_mouse_passthrough(hwnd, true);
                 }
             }
         }
@@ -177,11 +164,11 @@ pub fn cleanup_plugin_window_styles(hwnd: isize) {
     if hwnd == 0 {
         return;
     }
-    let procs = WND_PROCS.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
-    if let Some(old_proc) = procs.lock().unwrap().remove(&hwnd) {
+    let procs = WND_PROCS.get_or_init(|| RwLock::new(std::collections::HashMap::new()));
+    if let Some(old_proc) = procs.write().unwrap().remove(&hwnd) {
         unsafe {
             windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
-                hwnd,
+                hwnd as _,
                 windows_sys::Win32::UI::WindowsAndMessaging::GWLP_WNDPROC,
                 old_proc,
             );

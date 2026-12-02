@@ -1,9 +1,18 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, RwLock};
+use std::time::{Duration, Instant};
 
-/// 内存级图标高速缓存池：避免 UI 重绘每一帧频繁进行磁盘 I/O 检查
-static MEM_ICON_CACHE: LazyLock<RwLock<HashMap<String, Option<String>>>> =
+const NEGATIVE_CACHE_TTL: Duration = Duration::from_secs(60);
+const MAX_ICON_CACHE_FILES: usize = 100;
+
+struct IconCacheEntry {
+    path: Option<String>,
+    failed_at: Option<Instant>,
+}
+
+/// 内存级图标高速缓存池（含 60s 失败负缓存）：避免 UI 重绘每一帧频繁进行磁盘 I/O 与 Win32 查询
+static MEM_ICON_CACHE: LazyLock<RwLock<HashMap<String, IconCacheEntry>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// 获取图标缓存目录并确保容量健康（限制最多 100 个缓存图标）
@@ -13,6 +22,38 @@ fn get_icon_cache_dir() -> PathBuf {
         let _ = std::fs::create_dir_all(&dir);
     }
     dir
+}
+
+/// 淘汰最旧的磁盘图标缓存，确保缓存文件数不超过上限
+fn prune_icon_cache_if_needed(cache_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(cache_dir) else {
+        return;
+    };
+    let mut files: Vec<(PathBuf, std::time::SystemTime)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if p.extension().and_then(|s| s.to_str()) != Some("png") {
+                return None;
+            }
+            let modified = e
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            Some((p, modified))
+        })
+        .collect();
+
+    if files.len() <= MAX_ICON_CACHE_FILES {
+        return;
+    }
+
+    files.sort_by_key(|(_, modified)| *modified);
+    let remove_count = files.len() - MAX_ICON_CACHE_FILES;
+    for (old_path, _) in files.into_iter().take(remove_count) {
+        let _ = std::fs::remove_file(old_path);
+    }
 }
 
 /// 计算路径的稳定哈希字符串
@@ -31,17 +72,25 @@ pub fn get_or_extract_icon(path: &str) -> Option<String> {
         return None;
     }
 
-    // 1. 优先读取内存缓存（纳秒级命中，零磁盘 I/O）
+    // 1. 优先读取内存缓存（含 60s 失败负缓存，零磁盘 I/O）
     if let Ok(cache) = MEM_ICON_CACHE.read() {
         if let Some(hit) = cache.get(path) {
-            return hit.clone();
+            if hit.path.is_some() {
+                return hit.path.clone();
+            }
+            if let Some(failed_at) = hit.failed_at {
+                if failed_at.elapsed() < NEGATIVE_CACHE_TTL {
+                    return None;
+                }
+            }
         }
     }
 
     let cache_dir = get_icon_cache_dir();
 
     // 2. 如果是网页链接，仅从本地磁盘缓存查询（绝不在主渲染线程发起同步网络请求）
-    let icon_res = if path.starts_with("http://") || path.starts_with("https://") {
+    let is_web = path.starts_with("http://") || path.starts_with("https://");
+    let icon_res = if is_web {
         crate::system::favicon::get_cached_favicon(path, &cache_dir)
     } else {
         let file_hash = hash_path(path);
@@ -61,6 +110,7 @@ pub fn get_or_extract_icon(path: &str) -> Option<String> {
             #[cfg(windows)]
             {
                 if extract_windows_icon(path, &cached_png) {
+                    prune_icon_cache_if_needed(&cache_dir);
                     Some(cached_png.to_string_lossy().to_string())
                 } else {
                     None
@@ -73,10 +123,20 @@ pub fn get_or_extract_icon(path: &str) -> Option<String> {
         }
     };
 
-    // 3. 仅当命中了有效图标时写入内存缓存，避免将 None 长期死锁
-    if icon_res.is_some() {
+    // 3. 写入正缓存或本地文件失败负缓存（网页链接在磁盘未命中时待后台抓取，不写死负缓存）
+    if icon_res.is_some() || !is_web {
         if let Ok(mut cache) = MEM_ICON_CACHE.write() {
-            cache.insert(path.to_string(), icon_res.clone());
+            cache.insert(
+                path.to_string(),
+                IconCacheEntry {
+                    path: icon_res.clone(),
+                    failed_at: if icon_res.is_none() {
+                        Some(Instant::now())
+                    } else {
+                        None
+                    },
+                },
+            );
         }
     }
 
@@ -91,14 +151,24 @@ pub fn warm_or_fetch_icon_in_background(path: &str) -> Option<String> {
 
     let cache_dir = get_icon_cache_dir();
     let res = if path.starts_with("http://") || path.starts_with("https://") {
-        crate::system::favicon::fetch_and_cache_favicon(path, &cache_dir)
+        let fetched = crate::system::favicon::fetch_and_cache_favicon(path, &cache_dir);
+        if fetched.is_some() {
+            prune_icon_cache_if_needed(&cache_dir);
+        }
+        fetched
     } else {
         get_or_extract_icon(path)
     };
 
     if res.is_some() {
         if let Ok(mut cache) = MEM_ICON_CACHE.write() {
-            cache.insert(path.to_string(), res.clone());
+            cache.insert(
+                path.to_string(),
+                IconCacheEntry {
+                    path: res.clone(),
+                    failed_at: None,
+                },
+            );
         }
     }
 
@@ -132,7 +202,7 @@ fn extract_windows_icon(source_path: &str, output_png: &Path) -> bool {
         )
     };
 
-    if res == 0 || shfi.hIcon == 0 {
+    if res == 0 || shfi.hIcon.is_null() {
         return false;
     }
 
@@ -150,7 +220,7 @@ fn extract_windows_icon(source_path: &str, output_png: &Path) -> bool {
     let hbm_color = icon_info.hbmColor;
     let hbm_mask = icon_info.hbmMask;
 
-    let success = if hbm_color != 0 {
+    let success = if !hbm_color.is_null() {
         unsafe {
             let mut bm: BITMAP = std::mem::zeroed();
             GetObjectW(
@@ -165,7 +235,7 @@ fn extract_windows_icon(source_path: &str, output_png: &Path) -> bool {
             if width <= 0 || height <= 0 {
                 false
             } else {
-                let hdc = CreateCompatibleDC(0);
+                let hdc = CreateCompatibleDC(std::ptr::null_mut());
                 let mut bi: BITMAPINFOHEADER = std::mem::zeroed();
                 bi.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
                 bi.biWidth = width;
@@ -188,16 +258,11 @@ fn extract_windows_icon(source_path: &str, output_png: &Path) -> bool {
                 DeleteDC(hdc);
 
                 if lines as i32 == height {
-                    let mut has_alpha = false;
-                    for chunk in buf.chunks_exact(4) {
-                        if chunk[3] > 0 {
-                            has_alpha = true;
-                            break;
-                        }
-                    }
+                    let (chunks, _) = buf.as_chunks::<4>();
+                    let has_alpha = chunks.iter().any(|c| c[3] > 0);
 
                     let mut rgba = Vec::with_capacity(buf.len());
-                    for chunk in buf.chunks_exact(4) {
+                    for chunk in chunks {
                         let b = chunk[0];
                         let g = chunk[1];
                         let r = chunk[2];
@@ -222,10 +287,10 @@ fn extract_windows_icon(source_path: &str, output_png: &Path) -> bool {
     };
 
     unsafe {
-        if hbm_color != 0 {
+        if !hbm_color.is_null() {
             DeleteObject(hbm_color as _);
         }
-        if hbm_mask != 0 {
+        if !hbm_mask.is_null() {
             DeleteObject(hbm_mask as _);
         }
         DestroyIcon(hicon);

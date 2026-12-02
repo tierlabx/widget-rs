@@ -3,11 +3,23 @@ use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_component::IconName;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-pub fn render_logs_settings(
-    cx: &mut Context<crate::main_window::MainWindow>,
-) -> Vec<gpui::AnyElement> {
+/// 运行日志页面磁盘统计快照（避免每次 render 同步扫描目录与 metadata）
+#[derive(Clone)]
+pub struct LogsSnapshot {
+    pub log_dir: PathBuf,
+    pub data_dir: PathBuf,
+    pub log_dir_str: String,
+    pub data_dir_str: String,
+    pub crash_log_path: PathBuf,
+    pub crash_log_exists: bool,
+    pub crash_log_size_desc: String,
+    pub log_files_count: usize,
+}
+
+/// 采集日志目录与崩溃文件统计信息
+pub fn collect_logs_snapshot() -> LogsSnapshot {
     let log_dir = widget_core::get_log_dir();
     let data_dir = widget_core::get_data_dir();
     let log_dir_str = log_dir.to_string_lossy().to_string();
@@ -32,7 +44,6 @@ pub fn render_logs_settings(
         "暂无日志".to_string()
     };
 
-    // 统计日志文件数量
     let log_files_count = if let Ok(entries) = fs::read_dir(&log_dir) {
         entries
             .filter_map(|e| e.ok())
@@ -47,6 +58,40 @@ pub fn render_logs_settings(
         0
     };
 
+    LogsSnapshot {
+        log_dir,
+        data_dir,
+        log_dir_str,
+        data_dir_str,
+        crash_log_path,
+        crash_log_exists,
+        crash_log_size_desc,
+        log_files_count,
+    }
+}
+
+pub fn render_logs_settings(
+    snapshot: Option<&LogsSnapshot>,
+    cx: &mut Context<crate::main_window::MainWindow>,
+) -> Vec<gpui::AnyElement> {
+    let owned_fallback;
+    let snap = match snapshot {
+        Some(s) => s,
+        None => {
+            owned_fallback = collect_logs_snapshot();
+            &owned_fallback
+        }
+    };
+
+    let log_dir = snap.log_dir.clone();
+    let data_dir = snap.data_dir.clone();
+    let log_dir_str = snap.log_dir_str.clone();
+    let data_dir_str = snap.data_dir_str.clone();
+    let crash_log_path = snap.crash_log_path.clone();
+    let crash_log_exists = snap.crash_log_exists;
+    let crash_log_size_desc = snap.crash_log_size_desc.clone();
+    let log_files_count = snap.log_files_count;
+
     let log_dir_for_open = log_dir.clone();
     let log_dir_for_copy = log_dir_str.clone();
 
@@ -56,8 +101,9 @@ pub fn render_logs_settings(
     let crash_log_for_open = crash_log_path.clone();
     let log_dir_for_clear = log_dir.clone();
 
-    let clear_logs_handler = cx.listener(move |_this, _: &ClickEvent, _window, cx| {
+    let clear_logs_handler = cx.listener(move |this, _: &ClickEvent, _window, cx| {
         clear_all_logs(&log_dir_for_clear);
+        this.logs_snapshot = Some(collect_logs_snapshot());
         cx.notify();
     });
 

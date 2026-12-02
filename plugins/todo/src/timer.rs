@@ -18,11 +18,40 @@ pub fn get_now_millis() -> u128 {
         .as_millis()
 }
 
+pub fn get_local_datetime() -> (u8, u8, u32) {
+    #[cfg(target_os = "windows")]
+    unsafe {
+        use windows_sys::Win32::Foundation::SYSTEMTIME;
+        use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+
+        let mut st: SYSTEMTIME = std::mem::zeroed();
+        GetLocalTime(&mut st);
+        // SYSTEMTIME.wDayOfWeek: 0=周日..6=周六 → 转换为 1=周一..7=周日
+        let weekday = if st.wDayOfWeek == 0 {
+            7
+        } else {
+            st.wDayOfWeek as u8
+        };
+        let day_of_month = st.wDay as u8;
+        let minute_of_day = st.wHour as u32 * 60 + st.wMinute as u32;
+        (weekday, day_of_month, minute_of_day)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let secs = get_now_secs();
+        let days = secs / 86400;
+        // 1970-01-01 为周四 (4)
+        let weekday = ((days + 3) % 7 + 1) as u8;
+        let minute_of_day = ((secs % 86400) / 60) as u32;
+        (weekday, 1, minute_of_day)
+    }
+}
+
 pub fn get_simple_time_str() -> String {
-    let secs = get_now_secs();
-    let local_secs = (secs + 28800) % 86400; // UTC+8
-    let hours = local_secs / 3600;
-    let mins = (local_secs % 3600) / 60;
+    let (_, _, minute_of_day) = get_local_datetime();
+    let hours = minute_of_day / 60;
+    let mins = minute_of_day % 60;
     format!("{:02}:{:02}", hours, mins)
 }
 
@@ -32,99 +61,112 @@ pub fn spawn_todo_timer(
     cx: &mut Context<TodoWidget>,
 ) -> gpui::Task<()> {
     let app_cx: &mut App = cx;
-    app_cx.spawn(async move |async_cx| loop {
-        async_cx
-            .background_executor()
-            .timer(Duration::from_secs(2))
-            .await;
+    app_cx.spawn(async move |async_cx| {
+        let mut sleep_secs = 2u64;
+        loop {
+            async_cx
+                .background_executor()
+                .timer(Duration::from_secs(sleep_secs))
+                .await;
 
-        let is_active = async_cx.update(|cx| {
-            this_weak
-                .update(cx, |this, cx| {
-                    // 检测设置面板是否修改并保存了预设/标签数据
-                    let should_reload = cx
-                        .try_global::<crate::TodoDataReloadTrigger>()
-                        .map(|t| t.0)
-                        .unwrap_or(false);
-                    if should_reload {
-                        cx.set_global(crate::TodoDataReloadTrigger(false));
-                        let latest_data = TodoModel::load(cx);
-                        this.data_mut().reminder_presets = latest_data.reminder_presets;
-                        this.data_mut().tags = latest_data.tags;
-                        cx.notify();
-                    }
+            let mut next_sleep_secs = 15u64;
+            let is_active = async_cx.update(|cx| {
+                this_weak
+                    .update(cx, |this, cx| {
+                        let now = get_now_secs();
+                        let (curr_weekday, curr_day, curr_minute_of_day) = get_local_datetime();
 
-                    let now = get_now_secs();
-                    let local_secs = (now + 28800) % 86400;
-                    let curr_minute_of_day = (local_secs / 60) as u32;
+                        let mut needs_save = false;
+                        let mut has_active_reminder = false;
+                        let mut pending_notices: Vec<(String, String)> = Vec::new();
 
-                    let tags = this.data().tags.clone();
-                    let mut needs_save = false;
-                    for item in &mut this.data_mut().items {
-                        if item.done {
-                            continue;
+                        for item in &mut this.data_mut().items {
+                            if item.done {
+                                continue;
+                            }
+                            if let Some(rule) = &item.reminder {
+                                has_active_reminder = true;
+                                let should_remind = match rule {
+                                    ReminderRule::Once { target_time_secs } => {
+                                        now >= *target_time_secs && item.last_reminded_at.is_none()
+                                    }
+                                    ReminderRule::Daily { minute_of_day } => {
+                                        curr_minute_of_day == *minute_of_day
+                                            && item
+                                                .last_reminded_at
+                                                .map(|t| now.saturating_sub(t) > 60)
+                                                .unwrap_or(true)
+                                    }
+                                    ReminderRule::Weekly {
+                                        weekday,
+                                        minute_of_day,
+                                    } => {
+                                        curr_weekday == *weekday
+                                            && curr_minute_of_day == *minute_of_day
+                                            && item
+                                                .last_reminded_at
+                                                .map(|t| now.saturating_sub(t) > 60)
+                                                .unwrap_or(true)
+                                    }
+                                    ReminderRule::Monthly {
+                                        day_of_month,
+                                        minute_of_day,
+                                    } => {
+                                        curr_day == *day_of_month
+                                            && curr_minute_of_day == *minute_of_day
+                                            && item
+                                                .last_reminded_at
+                                                .map(|t| now.saturating_sub(t) > 60)
+                                                .unwrap_or(true)
+                                    }
+                                    ReminderRule::Interval { interval_mins } => item
+                                        .last_reminded_at
+                                        .map(|t| {
+                                            now.saturating_sub(t) >= (*interval_mins as u64 * 60)
+                                        })
+                                        .unwrap_or(true),
+                                };
+
+                                if should_remind {
+                                    item.last_reminded_at = Some(now);
+                                    needs_save = true;
+                                    pending_notices.push((item.tag_id.clone(), item.text.clone()));
+                                }
+                            }
                         }
-                        if let Some(rule) = &item.reminder {
-                            let should_remind = match rule {
-                                ReminderRule::Once { target_time_secs } => {
-                                    now >= *target_time_secs && item.last_reminded_at.is_none()
-                                }
-                                ReminderRule::Daily { minute_of_day } => {
-                                    curr_minute_of_day == *minute_of_day
-                                        && item
-                                            .last_reminded_at
-                                            .map(|t| now.saturating_sub(t) > 60)
-                                            .unwrap_or(true)
-                                }
-                                ReminderRule::Weekly { minute_of_day, .. } => {
-                                    curr_minute_of_day == *minute_of_day
-                                        && item
-                                            .last_reminded_at
-                                            .map(|t| now.saturating_sub(t) > 60)
-                                            .unwrap_or(true)
-                                }
-                                ReminderRule::Monthly { minute_of_day, .. } => {
-                                    curr_minute_of_day == *minute_of_day
-                                        && item
-                                            .last_reminded_at
-                                            .map(|t| now.saturating_sub(t) > 60)
-                                            .unwrap_or(true)
-                                }
-                                ReminderRule::Interval { interval_mins } => item
-                                    .last_reminded_at
-                                    .map(|t| now.saturating_sub(t) >= (*interval_mins as u64 * 60))
-                                    .unwrap_or(true),
-                            };
 
-                            if should_remind {
-                                item.last_reminded_at = Some(now);
-                                needs_save = true;
+                        if has_active_reminder {
+                            next_sleep_secs = 2;
+                        }
 
+                        if !pending_notices.is_empty() {
+                            let tags = &this.data().tags;
+                            for (tag_id, body) in pending_notices {
                                 let tag_name = tags
                                     .iter()
-                                    .find(|t| t.id == item.tag_id)
+                                    .find(|t| t.id == tag_id)
                                     .map(|t| t.name.as_str());
-
                                 let title = if let Some(tag) = tag_name {
                                     format!("待办事项提醒 · {tag}")
                                 } else {
                                     "待办事项提醒".to_string()
                                 };
-                                let body = item.text.clone();
                                 crate::notification::send_todo_notification(&title, &body);
                             }
                         }
-                    }
-                    if needs_save {
-                        TodoModel::save(this.data(), cx);
-                        cx.notify();
-                    }
-                })
-                .is_ok()
-        });
 
-        if !is_active {
-            break;
+                        if needs_save {
+                            TodoModel::save(this.data(), cx);
+                            cx.notify();
+                        }
+                    })
+                    .is_ok()
+            });
+
+            if !is_active {
+                break;
+            }
+            sleep_secs = next_sleep_secs;
         }
     })
 }

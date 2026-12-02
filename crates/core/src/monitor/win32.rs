@@ -4,9 +4,10 @@ use super::types::{MonitorInfo, Rect};
 pub fn enumerate_monitors() -> Vec<MonitorInfo> {
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::Foundation::{BOOL, RECT};
+        use windows_sys::core::BOOL;
+        use windows_sys::Win32::Foundation::{LPARAM, RECT};
         use windows_sys::Win32::Graphics::Gdi::{
-            EnumDisplayMonitors, GetMonitorInfoW, MONITORINFO,
+            EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
         };
 
         struct State {
@@ -14,10 +15,10 @@ pub fn enumerate_monitors() -> Vec<MonitorInfo> {
         }
 
         unsafe extern "system" fn callback(
-            hmon: isize,
-            _hdc: isize,
+            hmon: HMONITOR,
+            _hdc: HDC,
             _lp_rect: *mut RECT,
-            lparam: isize,
+            lparam: LPARAM,
         ) -> BOOL {
             let s = &mut *(lparam as *mut State);
             let mut info: MONITORINFO = std::mem::zeroed();
@@ -64,7 +65,7 @@ pub fn enumerate_monitors() -> Vec<MonitorInfo> {
 
         unsafe {
             EnumDisplayMonitors(
-                0,
+                std::ptr::null_mut(),
                 std::ptr::null(),
                 Some(callback),
                 &mut state as *mut State as isize,

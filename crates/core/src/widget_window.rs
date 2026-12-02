@@ -35,6 +35,7 @@ pub trait WidgetContent: Render + Sized + 'static {
 /// `WidgetWindow` 会自动在其上方叠加窗口级 UI。
 pub struct WidgetWindow<T: WidgetContent> {
     content: Entity<T>,
+    last_edit_mode: Option<bool>,
 }
 
 impl<T: WidgetContent> WidgetWindow<T> {
@@ -43,7 +44,10 @@ impl<T: WidgetContent> WidgetWindow<T> {
     /// # 参数
     /// * `content` - 实现了 `WidgetContent` 的插件内容 Entity
     pub fn new(content: Entity<T>) -> Self {
-        Self { content }
+        Self {
+            content,
+            last_edit_mode: None,
+        }
     }
 }
 
@@ -51,8 +55,11 @@ impl<T: WidgetContent> Render for WidgetWindow<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_edit_mode = cx.try_global::<UIState>().is_some_and(|s| s.is_edit_mode);
 
-        // 统一更新窗口的编辑模式样式（WS_THICKFRAME 切换）
-        update_window_edit_mode(window, is_edit_mode);
+        // 仅在编辑模式状态发生变化时更新窗口样式（WS_THICKFRAME 切换），避免每帧调用 GetWindowLongW
+        if self.last_edit_mode != Some(is_edit_mode) {
+            self.last_edit_mode = Some(is_edit_mode);
+            update_window_edit_mode(window, is_edit_mode);
+        }
 
         let content = self.content.read(cx);
         let plugin_id = content.plugin_id();

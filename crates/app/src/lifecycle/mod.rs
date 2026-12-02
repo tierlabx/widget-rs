@@ -1,59 +1,73 @@
+mod signal;
+
+pub use signal::wake_tray_loop;
+
 use crate::config::store::Store;
 use crate::plugin::manager::PluginManager;
 use crate::window::manager::WindowManager;
 use gpui::*;
-use std::sync::Arc;
+use signal::{get_or_init_tray_signal, WaitSignalOrTimer};
+use std::collections::VecDeque;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex};
 use tray_icon::menu::MenuEvent;
+use tray_icon::TrayIconEvent;
 
 pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
     let store_for_hwnd = store;
     cx.spawn(async move |cx| {
         let mut id_hwnd: Vec<(String, isize)> = Vec::new();
         let mut captured_main_hwnd = 0isize;
+        let need_main_hwnd = cx.update(|cx| {
+            cx.try_global::<WindowManager>()
+                .is_some_and(|wm| wm.main_window.is_some())
+        });
 
-        for _ in 0..50 {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(100))
-                .await;
+        for attempt in 0..120 {
+            if attempt > 0 {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(30))
+                    .await;
+            }
 
-            // 1. 尝试提取主窗口 HWND
-            if captured_main_hwnd == 0 {
+            // 1. 仅当启动阶段创建了主窗口且 HWND 尚未记录时才提取
+            if need_main_hwnd && captured_main_hwnd == 0 {
                 captured_main_hwnd = cx.update(|cx| {
+                    let wm_hwnd = cx
+                        .try_global::<WindowManager>()
+                        .map(|wm| wm.main_hwnd)
+                        .unwrap_or(0);
+                    if wm_hwnd != 0 {
+                        return wm_hwnd;
+                    }
                     let main_handle = cx
                         .try_global::<WindowManager>()
                         .and_then(|wm| wm.main_window);
                     if let Some(h) = main_handle {
-                        h.update(cx, |_, win, _| {
-                            use raw_window_handle::HasWindowHandle;
-                            if let Ok(wh) = win.window_handle() {
-                                if let raw_window_handle::RawWindowHandle::Win32(h) = wh.as_raw() {
-                                    return h.hwnd.get();
+                        let extracted = h
+                            .update(cx, |_, win, _| {
+                                use raw_window_handle::HasWindowHandle;
+                                if let Ok(wh) = win.window_handle() {
+                                    if let raw_window_handle::RawWindowHandle::Win32(h) =
+                                        wh.as_raw()
+                                    {
+                                        return h.hwnd.get();
+                                    }
                                 }
-                            }
-                            0isize
-                        })
-                        .unwrap_or(0)
+                                0isize
+                            })
+                            .unwrap_or(0);
+                        if extracted != 0 {
+                            println!("[main] 主窗口 HWND = {}", extracted);
+                            cx.update_global::<WindowManager, _>(|wm, _| {
+                                wm.main_hwnd = extracted;
+                            });
+                        }
+                        extracted
                     } else {
                         0isize
                     }
                 });
-
-                if captured_main_hwnd != 0 {
-                    cx.update_global::<WindowManager, _>(|wm, cx| {
-                        wm.main_hwnd = captured_main_hwnd;
-                        let config = cx.try_global::<widget_core::AppConfig>();
-                        if config.map(|c| c.silent_start).unwrap_or(false) {
-                            unsafe {
-                                windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
-                                    captured_main_hwnd,
-                                    windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE,
-                                );
-                            }
-                            wm.is_visible = false;
-                        }
-                    });
-                    println!("[main] 主窗口 HWND = {}", captured_main_hwnd);
-                }
             }
 
             // 2. 尝试提取所有插件窗口 HWND
@@ -65,7 +79,7 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
                         .collect::<Vec<_>>()
                 });
 
-            let mut all_ready = captured_main_hwnd != 0;
+            let mut all_ready = !need_main_hwnd || captured_main_hwnd != 0;
             id_hwnd.clear();
 
             for (id, h) in &plugin_handles {
@@ -88,7 +102,7 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
                 }
             }
 
-            if all_ready && (!plugin_handles.is_empty() || captured_main_hwnd != 0) {
+            if all_ready {
                 break;
             }
         }
@@ -144,8 +158,8 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
                     if need_fix {
                         unsafe {
                             windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos(
-                                *hwnd,
-                                0,
+                                *hwnd as _,
+                                std::ptr::null_mut(),
                                 px,
                                 py,
                                 pw,
@@ -168,6 +182,12 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
         });
 
         let _ = store_for_hwnd;
+
+        // 所有初始窗口就绪后等待稳态，主动释放启动峰值阶段缓存的闲置堆内存页
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(1500))
+            .await;
+        widget_core::trim_process_memory();
     })
     .detach();
 }
@@ -182,6 +202,31 @@ pub fn spawn_tray_polling_task(
         return;
     };
     let store_for_tray = store;
+    let signal = get_or_init_tray_signal();
+    let menu_queue: Arc<Mutex<VecDeque<MenuEvent>>> = Arc::new(Mutex::new(VecDeque::new()));
+    let tray_queue: Arc<Mutex<VecDeque<TrayIconEvent>>> = Arc::new(Mutex::new(VecDeque::new()));
+
+    {
+        let q = Arc::clone(&menu_queue);
+        let sig = Arc::clone(&signal);
+        MenuEvent::set_event_handler(Some(Arc::new(move |event| {
+            if let Ok(mut guard) = q.lock() {
+                guard.push_back(event);
+            }
+            sig.notify();
+        })));
+    }
+    {
+        let q = Arc::clone(&tray_queue);
+        let sig = Arc::clone(&signal);
+        TrayIconEvent::set_event_handler(Some(move |event| {
+            if let Ok(mut guard) = q.lock() {
+                guard.push_back(event);
+            }
+            sig.notify();
+        }));
+    }
+
     cx.spawn(async move |cx| {
         let _tray = tray_handles.tray_icon;
         let toggle_item = tray_handles.toggle_item;
@@ -200,8 +245,8 @@ pub fn spawn_tray_polling_task(
         let mut last_visible = !silent_start;
 
         loop {
-            // 1. 处理右键菜单事件
-            while let Ok(event) = MenuEvent::receiver().try_recv() {
+            // 1. 处理右键菜单事件（由 event handler 瞬时唤醒）
+            while let Some(event) = menu_queue.lock().ok().and_then(|mut q| q.pop_front()) {
                 if event.id == toggle_id {
                     let next_visible = toggle_main_panel(cx);
                     last_visible = next_visible;
@@ -211,6 +256,8 @@ pub fn spawn_tray_polling_task(
                         "显示控制面板"
                     });
                 } else if event.id == quit_id {
+                    MenuEvent::set_event_handler(None);
+                    TrayIconEvent::set_event_handler::<fn(TrayIconEvent)>(None);
                     let store_quit = Arc::clone(&store_for_tray);
                     cx.update_global::<WindowManager, _>(|wm, cx| {
                         wm.save_all_plugin_bounds(cx, &store_quit);
@@ -230,8 +277,8 @@ pub fn spawn_tray_polling_task(
             }
 
             // 2. 处理托盘图标点击事件（支持左键单击/双击切换）
-            while let Ok(tray_event) = tray_icon::TrayIconEvent::receiver().try_recv() {
-                if let tray_icon::TrayIconEvent::Click {
+            while let Some(tray_event) = tray_queue.lock().ok().and_then(|mut q| q.pop_front()) {
+                if let TrayIconEvent::Click {
                     button: tray_icon::MouseButton::Left,
                     button_state: tray_icon::MouseButtonState::Up,
                     ..
@@ -251,33 +298,61 @@ pub fn spawn_tray_polling_task(
                 }
             }
 
-            // 3. 动态检测主窗口实际状态并同步菜单文字与全局状态（例如被用户点击关闭按钮隐藏时）
+            // 3. 低频兜底检测主窗口实际状态并同步菜单文字与全局状态（含外部销毁兜底）
             let (main_hwnd, is_wm_visible) =
                 cx.update_global::<WindowManager, _>(|wm, _| (wm.main_hwnd, wm.is_visible));
 
             if main_hwnd != 0 {
-                let actual_visible = unsafe {
-                    windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(main_hwnd) != 0
-                        && windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(main_hwnd) == 0
+                let is_valid = unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(main_hwnd as _) != 0
                 };
-                if actual_visible != last_visible || actual_visible != is_wm_visible {
-                    last_visible = actual_visible;
-                    cx.update_global::<widget_core::UIState, _>(|s, _| {
-                        s.is_visible = actual_visible;
-                    });
+                if !is_valid {
                     cx.update_global::<WindowManager, _>(|wm, _| {
-                        wm.is_visible = actual_visible;
+                        wm.main_window = None;
+                        wm.main_hwnd = 0;
+                        wm.is_visible = false;
                     });
-                    toggle_item.set_text(if actual_visible {
-                        "隐藏控制面板"
-                    } else {
-                        "显示控制面板"
+                    cx.update_global::<widget_core::UIState, _>(|s, _| {
+                        s.is_visible = false;
                     });
+                    last_visible = false;
+                    toggle_item.set_text("显示控制面板");
+                    widget_core::trim_process_memory();
+                } else {
+                    let actual_visible = unsafe {
+                        windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(main_hwnd as _)
+                            != 0
+                            && windows_sys::Win32::UI::WindowsAndMessaging::IsIconic(main_hwnd as _)
+                                == 0
+                    };
+                    if actual_visible != last_visible || actual_visible != is_wm_visible {
+                        last_visible = actual_visible;
+                        cx.update_global::<widget_core::UIState, _>(|s, _| {
+                            s.is_visible = actual_visible;
+                        });
+                        cx.update_global::<WindowManager, _>(|wm, _| {
+                            wm.is_visible = actual_visible;
+                        });
+                        toggle_item.set_text(if actual_visible {
+                            "隐藏控制面板"
+                        } else {
+                            "显示控制面板"
+                        });
+                    }
                 }
+            } else if last_visible || is_wm_visible {
+                last_visible = false;
+                cx.update_global::<WindowManager, _>(|wm, _| {
+                    wm.is_visible = false;
+                });
+                cx.update_global::<widget_core::UIState, _>(|s, _| {
+                    s.is_visible = false;
+                });
+                toggle_item.set_text("显示控制面板");
             }
 
             // 4. 检测显示器配置变更（WM_DISPLAYCHANGE），触发自愈归位
-            if widget_core::DISPLAY_CHANGED.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            if widget_core::DISPLAY_CHANGED.swap(false, std::sync::atomic::Ordering::AcqRel) {
                 println!("[lifecycle] 检测到 WM_DISPLAYCHANGE，触发插件位置自愈检查...");
                 cx.update_global::<WindowManager, _>(|wm, cx| {
                     wm.reposition_all_to_valid_screens(cx);
@@ -285,51 +360,23 @@ pub fn spawn_tray_polling_task(
                 cx.update(|cx| cx.refresh_windows());
             }
 
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
+            // 事件驱动瞬时唤醒 + 空闲 1000ms 兜底
+            let mut timer = cx
+                .background_executor()
+                .timer(std::time::Duration::from_millis(1000));
+            WaitSignalOrTimer {
+                signal: &signal,
+                timer: Pin::new(&mut timer),
+            }
+            .await;
         }
     })
     .detach();
 }
 
-/// 辅助函数：切换主控制面板窗口显示/隐藏状态
+/// 辅助函数：切换主控制面板窗口显示/隐藏状态（按需创建，关闭即真销毁）
 fn toggle_main_panel(cx: &AsyncApp) -> bool {
-    // 确保 main_hwnd 存在；若为 0 尝试即时从 main_window 句柄获取
-    cx.update(|cx| {
-        let (main_hwnd, main_handle) = cx
-            .try_global::<WindowManager>()
-            .map(|wm| (wm.main_hwnd, wm.main_window))
-            .unwrap_or((0, None));
-
-        if main_hwnd == 0 {
-            if let Some(h) = main_handle {
-                let extracted = h
-                    .update(cx, |_, win, _| {
-                        use raw_window_handle::HasWindowHandle;
-                        if let Ok(wh) = win.window_handle() {
-                            if let raw_window_handle::RawWindowHandle::Win32(hw) = wh.as_raw() {
-                                return hw.hwnd.get();
-                            }
-                        }
-                        0isize
-                    })
-                    .unwrap_or(0);
-                if extracted != 0 {
-                    cx.update_global::<WindowManager, _>(|wm, _| {
-                        wm.main_hwnd = extracted;
-                    });
-                }
-            }
-        }
-    });
-
-    let next_visible = cx.update_global::<WindowManager, _>(|wm, _| wm.toggle_main_window_win32());
-
-    cx.update_global::<widget_core::UIState, _>(|s, _| {
-        s.is_visible = next_visible;
-    });
+    let next_visible = cx.update(WindowManager::toggle_main_window);
     cx.update(|cx| cx.refresh_windows());
-
     next_visible
 }

@@ -10,8 +10,8 @@ use super::migration;
 pub struct Store {
     /// SQLite 数据库文件路径（通常为 `%APPDATA%\tierlabx\widget-rs\config.db`）
     db_path: PathBuf,
-    /// 串行化数据库写入，防止多任务并发写盘引发锁竞争与临时堆扩张
-    write_lock: std::sync::Mutex<()>,
+    /// 复用的持久数据库连接，并兼作读写串行化互斥锁，避免每次读写重建连接与重复 PRAGMA
+    conn: std::sync::Mutex<Option<rusqlite::Connection>>,
 }
 
 impl Store {
@@ -34,7 +34,7 @@ impl Store {
 
         let store = Self {
             db_path,
-            write_lock: std::sync::Mutex::new(()),
+            conn: std::sync::Mutex::new(None),
         };
         if let Err(e) = store.init_db() {
             eprintln!("[Store] 初始化数据库失败: {}", e);
@@ -52,7 +52,7 @@ impl Store {
         }
         let store = Self {
             db_path,
-            write_lock: std::sync::Mutex::new(()),
+            conn: std::sync::Mutex::new(None),
         };
         if let Err(e) = store.init_db() {
             eprintln!("[Store] 初始化数据库失败: {}", e);
@@ -75,37 +75,53 @@ impl Store {
         Ok(conn)
     }
 
+    /// 复用长连接执行数据库操作；若连接失败则自动丢弃以便下次重连
+    fn with_connection<T>(
+        &self,
+        f: impl FnOnce(&mut rusqlite::Connection) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        let mut guard = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            *guard = Some(self.open_connection()?);
+        }
+        let res = f(guard.as_mut().expect("连接已初始化"));
+        if res.is_err() {
+            *guard = None;
+        }
+        res
+    }
+
     /// 初始化数据表架构
     fn init_db(&self) -> rusqlite::Result<()> {
-        let conn = self.open_connection()?;
-        conn.execute_batch(
-            "CREATE TABLE IF NOT EXISTS app_settings (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS plugin_configs (
-                id TEXT PRIMARY KEY,
-                x REAL NOT NULL,
-                y REAL NOT NULL,
-                width REAL NOT NULL,
-                height REAL NOT NULL,
-                scale REAL NOT NULL DEFAULT 1.0,
-                phys_x INTEGER NOT NULL DEFAULT 0,
-                phys_y INTEGER NOT NULL DEFAULT 0,
-                phys_w INTEGER NOT NULL DEFAULT 0,
-                phys_h INTEGER NOT NULL DEFAULT 0,
-                always_on_top INTEGER NOT NULL DEFAULT 0,
-                mouse_passthrough INTEGER NOT NULL DEFAULT 0,
-                pinned_to_desktop INTEGER NOT NULL DEFAULT 0,
-                loaded INTEGER NOT NULL DEFAULT 1,
-                enabled INTEGER NOT NULL DEFAULT 1
-            );
-            CREATE TABLE IF NOT EXISTS plugin_data (
-                id TEXT PRIMARY KEY,
-                data TEXT NOT NULL
-            );",
-        )?;
-        Ok(())
+        self.with_connection(|conn| {
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS app_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS plugin_configs (
+                    id TEXT PRIMARY KEY,
+                    x REAL NOT NULL,
+                    y REAL NOT NULL,
+                    width REAL NOT NULL,
+                    height REAL NOT NULL,
+                    scale REAL NOT NULL DEFAULT 1.0,
+                    phys_x INTEGER NOT NULL DEFAULT 0,
+                    phys_y INTEGER NOT NULL DEFAULT 0,
+                    phys_w INTEGER NOT NULL DEFAULT 0,
+                    phys_h INTEGER NOT NULL DEFAULT 0,
+                    always_on_top INTEGER NOT NULL DEFAULT 0,
+                    mouse_passthrough INTEGER NOT NULL DEFAULT 0,
+                    pinned_to_desktop INTEGER NOT NULL DEFAULT 0,
+                    loaded INTEGER NOT NULL DEFAULT 1,
+                    enabled INTEGER NOT NULL DEFAULT 1
+                );
+                CREATE TABLE IF NOT EXISTS plugin_data (
+                    id TEXT PRIMARY KEY,
+                    data TEXT NOT NULL
+                );",
+            )
+        })
     }
 
     /// 检查数据库是否为空（无任何设置和插件数据）
@@ -125,103 +141,105 @@ impl Store {
 
     /// 加载配置，若数据库为空且存在历史 JSON 则自动迁移，若读取失败则返回默认配置
     pub fn load_config(&self) -> AppConfig {
-        let mut conn = match self.open_connection() {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[Store] 打开数据库失败: {}", e);
-                return AppConfig::default();
+        let result = self.with_connection(|conn| {
+            // 如果数据库为空，尝试从历史 config.json 迁移
+            if self.is_db_empty(conn) {
+                if let Some(migrated) =
+                    migration::try_migrate_from_legacy_json(&self.db_path, conn, |c, cfg| {
+                        Self::save_config_internal(c, cfg)
+                    })
+                {
+                    return Ok(migrated);
+                }
             }
-        };
 
-        // 如果数据库为空，尝试从历史 config.json 迁移
-        if self.is_db_empty(&conn) {
-            if let Some(migrated) =
-                migration::try_migrate_from_legacy_json(&self.db_path, &mut conn, |c, cfg| {
-                    Self::save_config_internal(c, cfg)
-                })
-            {
-                return migrated;
-            }
-        }
+            let mut config = AppConfig::default();
 
-        let mut config = AppConfig::default();
-
-        // 1. 读取 app_settings
-        if let Ok(mut stmt) = conn.prepare("SELECT key, value FROM app_settings") {
-            if let Ok(rows) = stmt.query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-            }) {
-                for item in rows.flatten() {
-                    match item.0.as_str() {
-                        "auto_start" => config.auto_start = item.1.parse().unwrap_or(false),
-                        "silent_start" => config.silent_start = item.1.parse().unwrap_or(false),
-                        "auto_check_update" => {
-                            config.auto_check_update = item.1.parse().unwrap_or(true)
+            // 1. 读取 app_settings
+            if let Ok(mut stmt) = conn.prepare("SELECT key, value FROM app_settings") {
+                if let Ok(rows) = stmt.query_map([], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                }) {
+                    for item in rows.flatten() {
+                        match item.0.as_str() {
+                            "auto_start" => config.auto_start = item.1.parse().unwrap_or(false),
+                            "silent_start" => config.silent_start = item.1.parse().unwrap_or(false),
+                            "auto_check_update" => {
+                                config.auto_check_update = item.1.parse().unwrap_or(true)
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 }
             }
-        }
 
-        // 2. 读取 plugin_configs
-        if let Ok(mut stmt) = conn.prepare(
-            "SELECT id, x, y, width, height, scale, phys_x, phys_y, phys_w, phys_h,
-                    always_on_top, mouse_passthrough, pinned_to_desktop, loaded, enabled
-             FROM plugin_configs",
-        ) {
-            let plugin_map = stmt.query_map([], |row| {
-                let id: String = row.get(0)?;
-                let plugin_cfg = PluginConfig {
-                    x: row.get(1)?,
-                    y: row.get(2)?,
-                    width: row.get(3)?,
-                    height: row.get(4)?,
-                    scale: row.get(5)?,
-                    phys_x: row.get(6)?,
-                    phys_y: row.get(7)?,
-                    phys_w: row.get(8)?,
-                    phys_h: row.get(9)?,
-                    always_on_top: row.get::<_, i32>(10)? != 0,
-                    mouse_passthrough: row.get::<_, i32>(11)? != 0,
-                    pinned_to_desktop: row.get::<_, i32>(12)? != 0,
-                    loaded: row.get::<_, i32>(13)? != 0,
-                    enabled: row.get::<_, i32>(14)? != 0,
-                };
-                Ok((id, plugin_cfg))
-            });
+            // 2. 读取 plugin_configs
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT id, x, y, width, height, scale, phys_x, phys_y, phys_w, phys_h,
+                        always_on_top, mouse_passthrough, pinned_to_desktop, loaded, enabled
+                 FROM plugin_configs",
+            ) {
+                let plugin_map = stmt.query_map([], |row| {
+                    let id: String = row.get(0)?;
+                    let plugin_cfg = PluginConfig {
+                        x: row.get(1)?,
+                        y: row.get(2)?,
+                        width: row.get(3)?,
+                        height: row.get(4)?,
+                        scale: row.get(5)?,
+                        phys_x: row.get(6)?,
+                        phys_y: row.get(7)?,
+                        phys_w: row.get(8)?,
+                        phys_h: row.get(9)?,
+                        always_on_top: row.get::<_, i32>(10)? != 0,
+                        mouse_passthrough: row.get::<_, i32>(11)? != 0,
+                        pinned_to_desktop: row.get::<_, i32>(12)? != 0,
+                        loaded: row.get::<_, i32>(13)? != 0,
+                        enabled: row.get::<_, i32>(14)? != 0,
+                    };
+                    Ok((id, plugin_cfg))
+                });
 
-            if let Ok(rows) = plugin_map {
-                for (id, cfg) in rows.flatten() {
-                    let norm = normalize_plugin_id(&id);
-                    if !config.plugins.contains_key(norm) || norm == id.as_str() {
-                        config.plugins.insert(norm.to_string(), cfg);
+                if let Ok(rows) = plugin_map {
+                    for (id, cfg) in rows.flatten() {
+                        let norm = normalize_plugin_id(&id);
+                        if !config.plugins.contains_key(norm) || norm == id.as_str() {
+                            config.plugins.insert(norm.to_string(), cfg);
+                        }
                     }
                 }
             }
-        }
 
-        // 3. 读取 plugin_data
-        if let Ok(mut stmt) = conn.prepare("SELECT id, data FROM plugin_data") {
-            let data_map = stmt.query_map([], |row| {
-                let id: String = row.get(0)?;
-                let raw_json: String = row.get(1)?;
-                let val: serde_json::Value =
-                    serde_json::from_str(&raw_json).unwrap_or(serde_json::Value::Null);
-                Ok((id, val))
-            });
+            // 3. 读取 plugin_data
+            if let Ok(mut stmt) = conn.prepare("SELECT id, data FROM plugin_data") {
+                let data_map = stmt.query_map([], |row| {
+                    let id: String = row.get(0)?;
+                    let raw_json: String = row.get(1)?;
+                    let val: serde_json::Value =
+                        serde_json::from_str(&raw_json).unwrap_or(serde_json::Value::Null);
+                    Ok((id, val))
+                });
 
-            if let Ok(rows) = data_map {
-                for (id, val) in rows.flatten() {
-                    let norm = normalize_plugin_id(&id);
-                    if !config.plugin_data.contains_key(norm) || norm == id.as_str() {
-                        config.plugin_data.insert(norm.to_string(), val);
+                if let Ok(rows) = data_map {
+                    for (id, val) in rows.flatten() {
+                        let norm = normalize_plugin_id(&id);
+                        if !config.plugin_data.contains_key(norm) || norm == id.as_str() {
+                            config.plugin_data.insert(norm.to_string(), val);
+                        }
                     }
                 }
             }
-        }
 
-        config
+            Ok(config)
+        });
+
+        match result {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                eprintln!("[Store] 打开或读取数据库失败: {}", e);
+                AppConfig::default()
+            }
+        }
     }
 
     /// 事务性保存配置到数据库内部方法
@@ -337,16 +355,7 @@ impl Store {
 
     /// 保存配置到 SQLite 数据库
     pub fn save_config(&self, config: &AppConfig) {
-        let _guard = self.write_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut conn = match self.open_connection() {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("[Store] 建立数据库连接失败: {}", e);
-                return;
-            }
-        };
-
-        if let Err(e) = Self::save_config_internal(&mut conn, config) {
+        if let Err(e) = self.with_connection(|conn| Self::save_config_internal(conn, config)) {
             eprintln!("[Store] 保存配置失败: {}", e);
         } else {
             println!("[Store] 配置已保存到 SQLite 数据库 {:?}", self.db_path);

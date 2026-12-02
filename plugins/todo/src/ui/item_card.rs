@@ -3,9 +3,11 @@ use gpui::*;
 use gpui_component::input::{Input, InputState};
 use gpui_component::{Icon, IconName};
 
-use crate::model::{ReminderPreset, ReminderRule, TodoItem, TodoTag, GANTT_COLORS};
+use crate::model::{ReminderPreset, TodoItem, TodoTag, GANTT_COLORS};
 use crate::ui::drag::{render_drag_handle, DraggedTodoItem, TodoDragPreview};
 use crate::ui::item_detail::render_item_detail;
+
+pub use crate::ui::callbacks::ItemCardCallbacks;
 
 /// 单条待办项的渲染参数
 pub struct ItemCardProps<'a> {
@@ -17,24 +19,6 @@ pub struct ItemCardProps<'a> {
     pub is_editing: bool,
     pub is_expanded: bool,
     pub edit_input: &'a Entity<InputState>,
-}
-
-use std::rc::Rc;
-
-/// 待办项交互回调集合
-#[derive(Clone)]
-#[allow(clippy::type_complexity)]
-pub struct ItemCardCallbacks<V: 'static> {
-    pub on_toggle_done: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize)>,
-    pub on_toggle_expand: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize)>,
-    pub on_start_edit: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize)>,
-    pub on_confirm_edit: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize)>,
-    pub on_delete_item: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize)>,
-    pub on_change_tag: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize, String)>,
-    pub on_set_reminder:
-        Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize, Option<ReminderRule>)>,
-    pub on_set_color: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, usize, usize)>,
-    pub on_reorder_item: Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>, String, String)>,
 }
 
 /// 渲染单条待办项（包括编辑态与正常展示态）
@@ -77,7 +61,8 @@ pub fn render_todo_item<V: 'static>(
                 div().flex_1().child(
                     Input::new(props.edit_input)
                         .appearance(false)
-                        .bordered(false),
+                        .bordered(false)
+                        .text_color(hsla(0.0, 0.0, 0.98, 1.0)),
                 ),
             )
             .child(

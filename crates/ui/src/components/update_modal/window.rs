@@ -13,10 +13,10 @@ pub fn open_update_window(cx: &mut App) {
                         if let RawWindowHandle::Win32(h) = wh.as_raw() {
                             unsafe {
                                 windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(
-                                    h.hwnd.get(),
+                                    h.hwnd.get() as _,
                                 );
                                 windows_sys::Win32::UI::WindowsAndMessaging::BringWindowToTop(
-                                    h.hwnd.get(),
+                                    h.hwnd.get() as _,
                                 );
                             }
                         }
@@ -51,16 +51,21 @@ pub fn open_update_window(cx: &mut App) {
     };
 
     let any_handle: AnyWindowHandle = window_handle.into();
-    let _ = window_handle.update(cx, |_, win, _| {
-        if let Ok(wh) = win.window_handle() {
-            if let RawWindowHandle::Win32(h) = wh.as_raw() {
-                unsafe {
-                    windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(h.hwnd.get());
-                    windows_sys::Win32::UI::WindowsAndMessaging::BringWindowToTop(h.hwnd.get());
+    let _ =
+        window_handle.update(cx, |_, win, _| {
+            if let Ok(wh) = win.window_handle() {
+                if let RawWindowHandle::Win32(h) = wh.as_raw() {
+                    unsafe {
+                        windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow(
+                            h.hwnd.get() as _,
+                        );
+                        windows_sys::Win32::UI::WindowsAndMessaging::BringWindowToTop(
+                            h.hwnd.get() as _
+                        );
+                    }
                 }
             }
-        }
-    });
+        });
 
     cx.update_global::<MainWindowUpdateBridge, _>(|bridge, _| {
         bridge.update_window = Some(any_handle);

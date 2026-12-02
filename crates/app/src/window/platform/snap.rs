@@ -1,3 +1,4 @@
+use std::sync::{OnceLock, RwLock};
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -8,6 +9,32 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::windows::WND_PROCS;
+
+static MONITOR_CACHE: OnceLock<RwLock<Option<Vec<widget_core::MonitorInfo>>>> = OnceLock::new();
+
+/// 使拖拽吸附用的显示器工作区缓存失效（在 WM_DISPLAYCHANGE 时调用）
+pub fn invalidate_monitor_cache() {
+    if let Some(lock) = MONITOR_CACHE.get() {
+        if let Ok(mut guard) = lock.write() {
+            *guard = None;
+        }
+    }
+}
+
+/// 获取缓存的显示器列表，避免在拖拽/缩放每一帧重复调用 EnumDisplayMonitors
+fn cached_monitors() -> Vec<widget_core::MonitorInfo> {
+    let lock = MONITOR_CACHE.get_or_init(|| RwLock::new(None));
+    if let Ok(guard) = lock.read() {
+        if let Some(monitors) = guard.as_ref() {
+            return monitors.clone();
+        }
+    }
+    let fresh = widget_core::enumerate_monitors();
+    if let Ok(mut guard) = lock.write() {
+        *guard = Some(fresh.clone());
+    }
+    fresh
+}
 
 /// 矩形区域辅助结构
 #[derive(Debug, Clone, Copy)]
@@ -34,7 +61,10 @@ impl SnapRect {
 ///
 /// 具备 DPI 动态感知、视觉精确边界对齐、相同高度自动吸附、网格间隙对齐等特性，
 /// 消除隐形缩放边框缝隙，支持屏幕边缘 0 缝隙吸附、顶对齐、底对齐、垂直中心对齐与相贴磁吸。
-pub unsafe fn apply_window_snapping(hwnd: isize, pos: &mut WINDOWPOS) {
+pub unsafe fn apply_window_snapping(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    pos: &mut WINDOWPOS,
+) {
     let hmonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     let mut info: MONITORINFO = std::mem::zeroed();
     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
@@ -73,7 +103,7 @@ pub unsafe fn apply_window_snapping(hwnd: isize, pos: &mut WINDOWPOS) {
     // 收集所有其他可见小组件的真实视觉物理矩形（无隐形边框）
     let mut other_rects = Vec::new();
     if let Some(procs) = WND_PROCS.get() {
-        if let Ok(guard) = procs.lock() {
+        if let Ok(guard) = procs.read() {
             collect_visible_windows(hwnd, &guard, &mut other_rects);
         }
     }
@@ -95,7 +125,7 @@ pub unsafe fn apply_window_snapping(hwnd: isize, pos: &mut WINDOWPOS) {
     };
 
     // 所有显示器工作区左右边缘吸附（多屏支持）
-    let all_monitors = widget_core::enumerate_monitors();
+    let all_monitors = cached_monitors();
     for m in &all_monitors {
         consider_x(m.rc_work.left);
         consider_x(m.rc_work.right - curr_w);
@@ -184,7 +214,11 @@ pub unsafe fn apply_window_snapping(hwnd: isize, pos: &mut WINDOWPOS) {
 
 /// 在编辑模式下拖拽调整窗口大小时的智能网格与高度吸附 (WM_SIZING)
 /// **多屏屏幕全敏感**：吸附目标包含所有已连接显示器的工作区边缘。
-pub unsafe fn apply_sizing_snapping(hwnd: isize, edge: u32, rect: &mut RECT) {
+pub unsafe fn apply_sizing_snapping(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    edge: u32,
+    rect: &mut RECT,
+) {
     let hmonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     let mut info: MONITORINFO = std::mem::zeroed();
     info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
@@ -199,11 +233,11 @@ pub unsafe fn apply_sizing_snapping(hwnd: isize, edge: u32, rect: &mut RECT) {
     let snap_threshold = ((14.0 * scale).round() as i32).clamp(10, 24);
 
     // 获取所有显示器工作区（多屏支持）
-    let all_monitors = widget_core::enumerate_monitors();
+    let all_monitors = cached_monitors();
 
     let mut other_rects = Vec::new();
     if let Some(procs) = WND_PROCS.get() {
-        if let Ok(guard) = procs.lock() {
+        if let Ok(guard) = procs.read() {
             collect_visible_windows(hwnd, &guard, &mut other_rects);
         }
     }
@@ -303,20 +337,24 @@ pub unsafe fn apply_sizing_snapping(hwnd: isize, edge: u32, rect: &mut RECT) {
 
 /// 收集其他有效且可见的小组件窗口真实物理渲染矩形（使用 GetWindowRect 保证与吸附一致）
 unsafe fn collect_visible_windows(
-    hwnd: isize,
+    hwnd: windows_sys::Win32::Foundation::HWND,
     guard: &std::collections::HashMap<isize, isize>,
     out: &mut Vec<SnapRect>,
 ) {
+    let hwnd_val = hwnd as isize;
     for &other_hwnd in guard.keys() {
-        if other_hwnd != hwnd && other_hwnd != 0 && IsWindowVisible(other_hwnd) != 0 {
-            let mut win_rect: RECT = std::mem::zeroed();
-            if GetWindowRect(other_hwnd, &mut win_rect) != 0 {
-                out.push(SnapRect {
-                    left: win_rect.left,
-                    top: win_rect.top,
-                    right: win_rect.right,
-                    bottom: win_rect.bottom,
-                });
+        if other_hwnd != hwnd_val && other_hwnd != 0 {
+            let other_ptr = other_hwnd as windows_sys::Win32::Foundation::HWND;
+            if IsWindowVisible(other_ptr) != 0 {
+                let mut win_rect: RECT = std::mem::zeroed();
+                if GetWindowRect(other_ptr, &mut win_rect) != 0 {
+                    out.push(SnapRect {
+                        left: win_rect.left,
+                        top: win_rect.top,
+                        right: win_rect.right,
+                        bottom: win_rect.bottom,
+                    });
+                }
             }
         }
     }

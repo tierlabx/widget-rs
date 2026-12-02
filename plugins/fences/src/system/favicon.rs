@@ -158,10 +158,8 @@ pub fn fetch_and_cache_favicon(url_str: &str, cache_dir: &Path) -> Option<String
 fn parse_url(url: &str) -> Option<(bool, String, u16, String)> {
     let (is_https, rest) = if let Some(stripped) = url.strip_prefix("https://") {
         (true, stripped)
-    } else if let Some(stripped) = url.strip_prefix("http://") {
-        (false, stripped)
     } else {
-        return None;
+        (false, url.strip_prefix("http://")?)
     };
 
     let mut parts = rest.splitn(2, '/');
@@ -310,6 +308,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "需要联网测试"]
     fn test_fetch_github_favicon() {
         let temp_dir = std::env::temp_dir();
         let res = fetch_and_cache_favicon("https://github.com", &temp_dir);
@@ -318,6 +317,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "需要联网测试"]
     fn test_fetch_fallback_favicon() {
         let temp_dir = std::env::temp_dir();
         let res = fetch_and_cache_favicon("https://5312.com", &temp_dir);

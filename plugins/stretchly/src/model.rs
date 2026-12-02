@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 /// P3 — 今日休息统计（每日自动清零）
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StretchlyStats {
     /// 记录日期 yyyy-mm-dd，用于跨日重置
     pub date: String,
@@ -63,7 +63,7 @@ pub enum BreakState {
     LongBreak,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StretchlyConfig {
     /// 微休间隔（秒）
     pub mini_break_interval: u64,

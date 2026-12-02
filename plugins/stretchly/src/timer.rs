@@ -7,55 +7,10 @@ use crate::tips::current_tip;
 use crate::view::StretchlyWidget;
 use widget_core::AppConfig;
 
-/// 枚举所有显示器的物理坐标，返回 (x, y, w, h, is_primary)
-pub fn get_all_monitor_rects() -> Vec<(i32, i32, i32, i32, bool)> {
-    unsafe {
-        use windows_sys::Win32::Foundation::{BOOL, RECT};
-        use windows_sys::Win32::Graphics::Gdi::{
-            EnumDisplayMonitors, GetMonitorInfoW, MONITORINFO,
-        };
-
-        struct State {
-            rects: Vec<(i32, i32, i32, i32, bool)>,
-        }
-        let mut state = State { rects: Vec::new() };
-
-        unsafe extern "system" fn cb(
-            hmon: isize,
-            _hdc: isize,
-            _lp_rect: *mut RECT,
-            lparam: isize,
-        ) -> BOOL {
-            let s = &mut *(lparam as *mut State);
-            let mut info: MONITORINFO = std::mem::zeroed();
-            info.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
-            GetMonitorInfoW(hmon, &mut info as *mut _);
-            let r = info.rcMonitor;
-            let is_primary = (info.dwFlags & 1) != 0;
-            s.rects.push((
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
-                is_primary,
-            ));
-            1
-        }
-
-        EnumDisplayMonitors(
-            0,
-            std::ptr::null(),
-            Some(cb),
-            &mut state as *mut State as isize,
-        );
-        state.rects
-    }
-}
-
 /// 启动 Stretchly 智能自适应心跳后台任务
 ///
 /// - 休息中 / 预警中 / 最后 10 秒：100ms 刷新率，保证动画与进度条丝滑
-/// - 正常专注工作期：自适应降频至 500ms~1000ms，大幅降低空闲 CPU 与内存消耗
+/// - 正常专注工作期：自适应降频至 500ms，大幅降低空闲 CPU 与内存消耗
 pub fn spawn_stretchly_timer(
     this: WeakEntity<StretchlyWidget>,
     cx: &mut Context<StretchlyWidget>,
@@ -66,24 +21,27 @@ pub fn spawn_stretchly_timer(
         let mut last_progress_bucket = 0u32;
         let mut last_state = BreakState::Working;
         let mut last_paused = false;
+        let mut last_stats: Option<crate::model::StretchlyStats> = None;
+        let mut last_snapshot: Option<crate::StretchlyBreakSnapshot> = None;
 
         loop {
             // 默认心跳间隔：根据当前状态动态自适应计算
-            let (is_high_freq, interval_ms) = async_cx.update(|cx| {
+            let interval_ms = async_cx.update(|cx| {
                 this.upgrade()
                     .map(|entity| {
                         let widget = entity.read(cx);
                         let on_break = widget.model().is_on_break();
                         let warning = widget.model().is_warning();
                         let rem_secs = widget.model().time_remaining().as_secs();
-                        let high_freq = on_break || warning || rem_secs <= 10;
-                        let ms = if high_freq { 100 } else { 500 };
-                        (high_freq, ms)
+                        if on_break || warning || rem_secs <= 10 {
+                            100
+                        } else {
+                            500
+                        }
                     })
-                    .unwrap_or((false, 500))
+                    .unwrap_or(500)
             });
 
-            let _ = is_high_freq;
             async_cx
                 .background_executor()
                 .timer(Duration::from_millis(interval_ms))
@@ -105,27 +63,34 @@ pub fn spawn_stretchly_timer(
                         }
                     }
 
-                    // 2. 热更新配置
-                    if let Some(cfg) = cx.try_global::<AppConfig>() {
-                        if let Some(new_cfg) =
-                            cfg.get_plugin_data::<StretchlyConfig>("stretchly_widget")
-                        {
-                            let apply_now = cx
-                                .try_global::<crate::StretchlyApplyNow>()
-                                .is_some_and(|s| s.0);
-                            if apply_now {
-                                this.model_mut().apply_config_now(new_cfg);
-                                cx.set_global(crate::StretchlyApplyNow(false));
-                            } else {
-                                this.model_mut().queue_config_update(new_cfg);
+                    // 2. 仅在配置发生变更或显式点击“立即应用”时反序列化 StretchlyConfig
+                    let apply_now = cx
+                        .try_global::<crate::StretchlyApplyNow>()
+                        .is_some_and(|s| s.0);
+                    let config_dirty = this.take_config_dirty();
+                    if config_dirty || apply_now {
+                        if let Some(cfg) = cx.try_global::<AppConfig>() {
+                            if let Some(new_cfg) =
+                                cfg.get_plugin_data::<StretchlyConfig>("stretchly_widget")
+                            {
+                                if apply_now {
+                                    this.model_mut().apply_config_now(new_cfg);
+                                    cx.set_global(crate::StretchlyApplyNow(false));
+                                } else if new_cfg != this.model().config {
+                                    this.model_mut().queue_config_update(new_cfg);
+                                }
                             }
                         }
                     }
 
                     this.model_mut().tick();
-                    cx.set_global(crate::StretchlyLiveStats(this.model().stats.clone()));
+                    if last_stats.as_ref() != Some(&this.model().stats) {
+                        let stats_clone = this.model().stats.clone();
+                        last_stats = Some(stats_clone.clone());
+                        cx.set_global(crate::StretchlyLiveStats(stats_clone));
+                    }
 
-                    // 3. 发布休息快照
+                    // 3. 仅在快照内容实质变化时发布休息快照，避免 10Hz 无意义重绘
                     if this.model().is_on_break() {
                         let remaining = this.model().time_remaining();
                         let rem_mins = remaining.as_secs() / 60;
@@ -152,10 +117,12 @@ pub fn spawn_stretchly_timer(
                             ),
                             BreakState::Working => (true, "", String::new()),
                         };
-                        cx.set_global(crate::StretchlyBreakSnapshot {
+                        let quantized_progress =
+                            ((this.model().progress() * 200.0).round() / 200.0).clamp(0.0, 1.0);
+                        let snapshot = crate::StretchlyBreakSnapshot {
                             state: this.model().state,
                             time_str,
-                            progress: this.model().progress(),
+                            progress: quantized_progress,
                             break_label,
                             break_duration_label,
                             is_mini,
@@ -169,35 +136,36 @@ pub fn spawn_stretchly_timer(
                             tip: current_tip().to_string(),
                             allow_skip: this.model().config.allow_skip,
                             allow_postpone: this.model().config.allow_postpone,
-                        });
+                        };
+                        if last_snapshot.as_ref() != Some(&snapshot) {
+                            last_snapshot = Some(snapshot.clone());
+                            cx.set_global(snapshot);
+                        }
+                    } else if last_snapshot.is_some() {
+                        last_snapshot = None;
                     }
 
-                    // 4. 状态切换与遮罩管理
+                    // 4. 状态切换与遮罩管理（遵循核心窗口规范，绝不误用 HWND_BOTTOM）
                     let is_on_break = this.model().is_on_break();
                     if this.was_working() != !is_on_break {
                         this.set_was_working(!is_on_break);
                         let hwnd = this.cached_hwnd();
+                        let user_always_on_top = cx
+                            .try_global::<AppConfig>()
+                            .and_then(|c| c.plugins.get("stretchly_widget"))
+                            .is_some_and(|p| p.always_on_top);
                         if is_on_break {
                             cx.set_global(crate::StretchlyBreakActive(true));
                             this.set_break_started_at(Some(Instant::now()));
-                            if hwnd != 0 {
-                                unsafe {
-                                    use windows_sys::Win32::UI::WindowsAndMessaging::{
-                                        SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE,
-                                        SWP_NOSIZE,
-                                    };
-                                    SetWindowPos(
-                                        hwnd,
-                                        HWND_BOTTOM,
-                                        0,
-                                        0,
-                                        0,
-                                        0,
-                                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                                    );
-                                }
+                            if hwnd != 0 && user_always_on_top {
+                                widget_core::set_window_always_on_top(hwnd, false);
                             }
-                            for (x, y, w, h, is_primary) in get_all_monitor_rects() {
+                            for m in widget_core::enumerate_monitors() {
+                                let x = m.rc_monitor.left;
+                                let y = m.rc_monitor.top;
+                                let w = m.rc_monitor.width();
+                                let h = m.rc_monitor.height();
+                                let is_primary = m.is_primary;
                                 let _ = cx.open_window(
                                     WindowOptions {
                                         titlebar: None,
@@ -210,8 +178,8 @@ pub fn spawn_stretchly_timer(
                                         ))),
                                         ..Default::default()
                                     },
-                                    move |_window, cx| {
-                                        cx.new(|cx| {
+                                    move |window, cx| {
+                                        let overlay = cx.new(|cx| {
                                             let sub1 = cx
                                                 .observe_global::<crate::StretchlyBreakSnapshot>(
                                                     |_, cx| cx.notify(),
@@ -225,29 +193,16 @@ pub fn spawn_stretchly_timer(
                                                 (x, y, w, h),
                                                 vec![sub1, sub2],
                                             )
-                                        })
+                                        });
+                                        cx.new(|cx| gpui_component::Root::new(overlay, window, cx))
                                     },
                                 );
                             }
                         } else {
                             cx.set_global(crate::StretchlyBreakActive(false));
                             this.set_break_started_at(None);
-                            if hwnd != 0 {
-                                unsafe {
-                                    use windows_sys::Win32::UI::WindowsAndMessaging::{
-                                        SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
-                                        SWP_NOSIZE,
-                                    };
-                                    SetWindowPos(
-                                        hwnd,
-                                        HWND_TOPMOST,
-                                        0,
-                                        0,
-                                        0,
-                                        0,
-                                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                                    );
-                                }
+                            if hwnd != 0 && user_always_on_top {
+                                widget_core::set_window_always_on_top(hwnd, true);
                             }
                         }
                     }

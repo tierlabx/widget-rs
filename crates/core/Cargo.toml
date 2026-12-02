@@ -8,13 +8,11 @@ directories.workspace = true
 gpui.workspace = true
 gpui-component.workspace = true
 gpui-shell.workspace = true
-gpui-pre-reqwest = { version = "0.12.15", default-features = false, features = ["gzip", "brotli", "deflate"] }
 serde.workspace = true
 serde_json.workspace = true
 anyhow = "1.0"
-ureq = { version = "3", features = ["json"] }
 raw-window-handle = "0.6"
-windows-sys = { version = "0.52.0", features = [
+windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_UI_WindowsAndMessaging",
@@ -22,3 +20,6 @@ windows-sys = { version = "0.52.0", features = [
     "Win32_UI_HiDpi",
     "Win32_System_SystemInformation"
 ] }
+
+[lints]
+workspace = true

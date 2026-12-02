@@ -32,7 +32,7 @@ pub fn render_titlebar(
                             unsafe {
                                 windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
                                 windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                                    h.hwnd.get(),
+                                    h.hwnd.get() as _,
                                     windows_sys::Win32::UI::WindowsAndMessaging::WM_NCLBUTTONDOWN,
                                     windows_sys::Win32::UI::WindowsAndMessaging::HTCAPTION as usize,
                                     0,
@@ -92,10 +92,11 @@ pub fn render_titlebar(
                                 if let RawWindowHandle::Win32(h) = h.as_raw() {
                                     unsafe {
                                         let hwnd = h.hwnd.get();
+                                        let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
                                         hwnd_opt = Some(hwnd);
-                                        if IsZoomed(hwnd) != 0 {
+                                        if IsZoomed(hwnd_ptr) != 0 {
                                             windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                                                hwnd,
+                                                hwnd_ptr,
                                                 windows_sys::Win32::UI::WindowsAndMessaging::WM_SYSCOMMAND,
                                                 windows_sys::Win32::UI::WindowsAndMessaging::SC_RESTORE
                                                     as usize,
@@ -103,7 +104,7 @@ pub fn render_titlebar(
                                             );
                                         } else {
                                             windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                                                hwnd,
+                                                hwnd_ptr,
                                                 windows_sys::Win32::UI::WindowsAndMessaging::WM_SYSCOMMAND,
                                                 windows_sys::Win32::UI::WindowsAndMessaging::SC_MAXIMIZE
                                                     as usize,
@@ -127,7 +128,7 @@ pub fn render_titlebar(
                                     }
                                     if let Some(hwnd) = hwnd_opt {
                                         unsafe {
-                                            SetForegroundWindow(hwnd);
+                                            SetForegroundWindow(hwnd as _);
                                         }
                                     }
                                 })
@@ -154,19 +155,24 @@ pub fn render_titlebar(
                         .id("close-btn")
                         .hover(|s| s.bg(rgb(0xe81123)).text_color(rgb(0xffffff)))
                         .on_click(|_, win, cx| {
-                            if let Some(cb) = cx.try_global::<widget_core::CloseMainWindowCallback>().cloned() {
-                                (cb.0)(cx);
+                            if let Ok(h) = win.window_handle() {
+                                if let RawWindowHandle::Win32(h) = h.as_raw() {
+                                    unsafe {
+                                        ShowWindow(h.hwnd.get() as _, SW_HIDE);
+                                    }
+                                }
+                            }
+                            if let Some(cb) = cx
+                                .try_global::<widget_core::CloseMainWindowCallback>()
+                                .cloned()
+                            {
+                                cx.defer(move |cx| {
+                                    (cb.0)(cx);
+                                });
                             } else {
                                 cx.update_global::<widget_core::UIState, _>(|s, _| {
                                     s.is_visible = false;
                                 });
-                            }
-                            if let Ok(h) = win.window_handle() {
-                                if let RawWindowHandle::Win32(h) = h.as_raw() {
-                                    unsafe {
-                                        ShowWindow(h.hwnd.get(), SW_HIDE);
-                                    }
-                                }
                             }
                         })
                         .child(

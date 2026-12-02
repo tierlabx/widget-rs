@@ -43,10 +43,12 @@ rusqlite.workspace = true
 rust-embed = "8.5"
 serde.workspace = true
 serde_json.workspace = true
-tao.workspace = true
 tray-icon.workspace = true
 windows-sys.workspace = true
 winreg = "0.56.0"
 
 [build-dependencies]
 winres.workspace = true
+
+[lints]
+workspace = true

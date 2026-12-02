@@ -54,7 +54,9 @@ fn main() {
     let extensions = plugin::extension_loader::scan_and_load_extensions();
     pm.register_external_plugins(extensions);
 
-    let app = gpui_kit::application().with_assets(assets::AppAssets);
+    let app = gpui_kit::application()
+        .with_quit_mode(gpui::QuitMode::Explicit)
+        .with_assets(assets::AppAssets);
     let store_for_app = Arc::clone(&store);
 
     app.run(move |cx| {
@@ -63,15 +65,11 @@ fn main() {
         // 全局启用深色主题（让所有 Input 输入框、文字、光标默认呈现纯白色）
         gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
         // 将 gpui_component 和 gpui_base 的 Theme 默认背景色改为 100% 全透明，杜绝小组件窗口被刷上底板
-        // 0.6.0 中 Root 使用 tokens.background 渲染窗口底色，两个字段都必须清零
-        {
-            let theme = gpui_component::Theme::global_mut(cx);
+        gpui_component::Theme::update(cx, |theme| {
             theme.colors.background = gpui::hsla(0.0, 0.0, 0.0, 0.0);
             theme.tokens.background = gpui::hsla(0.0, 0.0, 0.0, 0.0).into();
-
-            let base_theme = gpui_base::Theme::global_mut(cx);
-            base_theme.tokens.colors.background = gpui::hsla(0.0, 0.0, 0.0, 0.0);
-        }
+        });
+        gpui_base::Theme::global_mut(cx).tokens.colors.background = gpui::hsla(0.0, 0.0, 0.0, 0.0);
 
         cx.set_global(app_config.clone());
 
@@ -90,6 +88,7 @@ fn main() {
         // 注册重新扫描加载外部扩展的回调
         cx.set_global(widget_core::ReloadExtensionsCallback(std::sync::Arc::new(
             move |cx: &mut App| {
+                widget_core::invalidate_extension_dirs_cache();
                 let new_exts = plugin::extension_loader::scan_and_load_extensions();
                 let meta_list = if let Some(mut pm) = cx.try_global::<PluginManager>().cloned() {
                     pm.reload_external_plugins(new_exts);
@@ -105,26 +104,10 @@ fn main() {
             },
         )));
 
-        // 注册关闭/隐藏主控制面板窗口的回调
+        // 注册关闭控制面板主窗口的回调：真销毁窗口并归还闲置内存
         cx.set_global(widget_core::CloseMainWindowCallback(std::sync::Arc::new(
             move |cx: &mut App| {
-                let hwnd = cx.update_global::<WindowManager, _>(|wm, _| {
-                    wm.is_visible = false;
-                    wm.main_hwnd
-                });
-                cx.update_global::<widget_core::UIState, _>(|s, _| {
-                    s.is_visible = false;
-                });
-                if hwnd != 0 {
-                    unsafe {
-                        windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
-                            hwnd,
-                            windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE,
-                        );
-                    }
-                }
-                widget_core::trim_process_memory();
-                cx.refresh_windows();
+                WindowManager::close_main_window(cx);
             },
         )));
 
@@ -154,136 +137,87 @@ fn main() {
 
         cx.set_global(widget_core::TogglePluginCallback(std::sync::Arc::new(
             move |cx: &mut App, plugin_id: &str, loaded: bool| {
-                if let Some(pm) = cx.try_global::<PluginManager>().cloned() {
-                    if let Some(plugin) = pm.get_plugins().iter().find(|p| p.id() == plugin_id) {
-                        println!("[TogglePluginCallback] plugin_id: {}, loaded: {}", plugin_id, loaded);
-                        if loaded {
-                            let handle = plugin.spawn_window(cx);
-                            println!("[TogglePluginCallback] spawn_window called!");
-                            cx.update_global::<WindowManager, _>(|wm, _| {
-                                wm.register_widget_window(plugin.id(), handle);
-                            });
-
-                            let plugin_id_string = plugin_id.to_string();
-                            cx.spawn(async move |cx| {
-                                let mut hwnd = 0;
-                                for _ in 0..50 {
-                                    cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
-                                    hwnd = cx.update(|cx| {
-                                        let h = cx.try_global::<WindowManager>()
-                                            .and_then(|wm| wm.widget_windows.get(&plugin_id_string))
-                                            .map(|(h, _, _)| *h);
-                                        if let Some(h) = h {
-                                            h.update(cx, |_, win, _| {
-                                                use raw_window_handle::HasWindowHandle;
-                                                if let Ok(wh) = win.window_handle() {
-                                                    if let raw_window_handle::RawWindowHandle::Win32(hw) = wh.as_raw() {
-                                                        return hw.hwnd.get();
-                                                    }
-                                                }
-                                                0isize
-                                            }).unwrap_or(0)
-                                        } else { 0 }
-                                    });
-                                    if hwnd != 0 { break; }
-                                }
-
-                                if hwnd != 0 {
-                                    cx.update(|cx| {
-                                        cx.update_global::<WindowManager, _>(|wm, _| {
-                                            if let Some(e) = wm.widget_windows.get_mut(&plugin_id_string) {
-                                                e.1 = hwnd;
-                                            }
-                                        });
-                                        widget_core::register_plugin_hwnd(&plugin_id_string, hwnd);
-                                        let config = cx.try_global::<widget_core::AppConfig>().cloned();
-                                        let owner_hwnd = window::platform::windows::apply_plugin_window_styles(hwnd, &plugin_id_string, config.as_ref());
-                                        // 将 Owner HWND 存入 widget_windows
-                                        cx.update_global::<WindowManager, _>(|wm, _| {
-                                            if let Some(e) = wm.widget_windows.get_mut(&plugin_id_string) {
-                                                e.2 = owner_hwnd;
-                                            }
-                                        });
-                                        // 用保存的物理坐标精确修正窗口位置
-                                        if let Some((px, py, pw, ph)) = widget_core::get_saved_physical_bounds(cx, &plugin_id_string) {
-                                            unsafe {
-                                                windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos(
-                                                    hwnd,
-                                                    0,
-                                                    px, py, pw, ph,
-                                                    windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOZORDER
-                                                    | windows_sys::Win32::UI::WindowsAndMessaging::SWP_NOACTIVATE,
-                                                );
-                                            }
-                                            println!("[TogglePluginCallback] SetWindowPos 精确修正 {} -> ({}, {}) {}x{}", plugin_id_string, px, py, pw, ph);
-                                        }
-                                    });
-                                }
-                            }).detach();
-                        } else {
-                            // 卸载插件：先保存位置，再清理资源
-                            // 通过 SaveBoundsCallback 保存所有插件位置（包含 store 引用）
-                            let save_cb = cx
-                                .try_global::<widget_core::SaveBoundsCallback>()
-                                .map(|cb| cb.0.clone());
-                            if let Some(cb) = save_cb {
-                                cb(cx);
-                            }
-                            let (handle_opt, hwnd) = cx.update_global::<WindowManager, _>(|wm, _| {
-                                let entry = wm.widget_windows.get(plugin_id);
-                                let h = entry.map(|(handle, _, _)| *handle);
-                                let hwnd = entry.map(|(_, hwnd, _)| *hwnd).unwrap_or(0);
-                                wm.remove_widget_window(plugin_id); // 同时销毁 Owner
-                                (h, hwnd)
-                            });
-                            // 清理 WndProc 子类化
-                            window::platform::windows::cleanup_plugin_window_styles(hwnd);
-                            // 注销 HWND
-                            widget_core::unregister_plugin_hwnd(plugin_id);
-                            // 销毁窗口
-                            if let Some(handle) = handle_opt {
-                                let _ = handle.update(cx, |_, window, _| {
-                                    window.remove_window();
-                                });
-                            }
-                            plugin.on_unload(cx);
-                            cx.defer(|_| {
-                                widget_core::trim_process_memory();
-                            });
-                        }
+                if loaded {
+                    if let Some(plugin) = cx.try_global::<PluginManager>().and_then(|pm| {
+                        pm.get_plugins()
+                            .iter()
+                            .find(|p| p.id() == plugin_id)
+                            .cloned()
+                    }) {
+                        println!(
+                            "[TogglePluginCallback] plugin_id: {}, loaded: true",
+                            plugin_id
+                        );
+                        plugin.on_load(cx);
+                        window::plugin_lifecycle::spawn_plugin_window_and_bind(cx, plugin);
                     }
+                } else {
+                    println!(
+                        "[TogglePluginCallback] plugin_id: {}, loaded: false",
+                        plugin_id
+                    );
+                    window::plugin_lifecycle::destroy_plugin_window(cx, plugin_id, true);
                 }
-            }
+            },
         )));
 
-        cx.set_global(widget_core::OpenPluginSettingsCallback(std::sync::Arc::new(
-            move |cx: &mut App, plugin_id: &str| {
+        cx.set_global(widget_core::SetPluginVisibleCallback(std::sync::Arc::new(
+            move |cx: &mut App, plugin_id: &str, visible: bool| {
+                if visible {
+                    if let Some(plugin) = cx.try_global::<PluginManager>().and_then(|pm| {
+                        pm.get_plugins()
+                            .iter()
+                            .find(|p| p.id() == plugin_id)
+                            .cloned()
+                    }) {
+                        window::plugin_lifecycle::spawn_plugin_window_and_bind(cx, plugin);
+                    }
+                } else {
+                    window::plugin_lifecycle::destroy_plugin_window(cx, plugin_id, false);
+                }
+            },
+        )));
+
+        cx.set_global(widget_core::OpenPluginSettingsCallback(
+            std::sync::Arc::new(move |cx: &mut App, plugin_id: &str| {
                 if let Some(pm) = cx.try_global::<PluginManager>().cloned() {
                     if let Some(plugin) = pm.get_plugins().iter().find(|p| p.id() == plugin_id) {
                         plugin.build_settings_window(cx);
                     }
                 }
-            }
-        )));
+            }),
+        ));
 
         // 初始化窗口管理器，用于管理主窗口和所有插件窗口的生命周期和状态
         WindowManager::init(cx);
 
-        // 启动并注册所有已加载的插件窗口
+        // 初始化并仅对已加载且处于显示状态的小组件创建窗口（隐藏小组件延后至显示时再按需创建）
         let plugins = pm.get_plugins().to_vec();
-        for plugin in &plugins {
-            plugin.on_load(cx);
+        let plugin_states = cx
+            .try_global::<widget_core::AppConfig>()
+            .map(|c| {
+                plugins
+                    .iter()
+                    .map(|p| {
+                        let cfg = c.plugins.get(p.id());
+                        (
+                            cfg.map(|pc| pc.loaded).unwrap_or(true),
+                            cfg.map(|pc| pc.enabled).unwrap_or(true),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_else(|| vec![(true, true); plugins.len()]);
+
+        for (plugin, (is_loaded, _)) in plugins.iter().zip(plugin_states.iter()) {
+            if *is_loaded {
+                plugin.on_load(cx);
+            }
         }
 
         cx.update_global::<WindowManager, _>(|wm, cx| {
-            let config = cx.try_global::<widget_core::AppConfig>().cloned();
-            for plugin in &plugins {
-                let is_loaded = config
-                    .as_ref()
-                    .and_then(|c| c.plugins.get(plugin.id()))
-                    .map(|p| p.loaded)
-                    .unwrap_or(true);
-                if is_loaded {
+            for (plugin, (is_loaded, is_enabled)) in plugins.iter().zip(plugin_states.iter()) {
+                if *is_loaded && *is_enabled {
                     let handle = plugin.spawn_window(cx);
                     wm.register_widget_window(plugin.id(), handle);
                 }

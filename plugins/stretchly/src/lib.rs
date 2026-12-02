@@ -1,9 +1,11 @@
 mod details;
 mod model;
 pub mod overlay;
+mod settings_widgets;
 mod timer;
 mod tips;
 mod view;
+mod view_controls;
 
 use gpui::*;
 use widget_core::Plugin;
@@ -24,7 +26,7 @@ impl Global for StretchlyBreakActive {}
 
 /// 每次 timer tick 更新的休息状态快照，供 BreakOverlay 渲染用
 /// 避免 BreakOverlay 在 render() 里跨 Entity 借用 StretchlyWidget
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct StretchlyBreakSnapshot {
     pub state: model::BreakState,
     pub time_str: String,

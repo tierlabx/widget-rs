@@ -21,4 +21,8 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
     "Win32_Networking_WinHttp",
+    "Win32_Storage_FileSystem",
 ] }
+
+[lints]
+workspace = true

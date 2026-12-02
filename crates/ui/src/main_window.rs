@@ -27,6 +27,7 @@ pub struct MainWindow {
     pub settings_anim_tokens: [u32; 3],
     pub widgets_filter: crate::pages::widgets::WidgetsFilter,
     pub widgets_anim_token: u32,
+    pub logs_snapshot: Option<crate::pages::settings::logs::LogsSnapshot>,
 }
 
 impl Default for MainWindow {
@@ -46,6 +47,7 @@ impl MainWindow {
             settings_anim_tokens: [0; 3],
             widgets_filter: crate::pages::widgets::WidgetsFilter::All,
             widgets_anim_token: 0,
+            logs_snapshot: None,
         }
     }
 }
@@ -77,7 +79,7 @@ impl Render for MainWindow {
 
         let is_maximized = if let Ok(h) = window.window_handle() {
             if let RawWindowHandle::Win32(h) = h.as_raw() {
-                unsafe { IsZoomed(h.hwnd.get()) != 0 }
+                unsafe { IsZoomed(h.hwnd.get() as _) != 0 }
             } else {
                 false
             }
@@ -85,13 +87,17 @@ impl Render for MainWindow {
             false
         };
 
-        if self.is_maximized != is_maximized {
-            self.is_maximized = is_maximized;
-            cx.notify();
-        }
+        self.is_maximized = is_maximized;
 
         if !is_visible {
             return div().bg(rgba(0x00000000)).into_any_element();
+        }
+
+        if nav_page == NavPage::Settings
+            && settings_tab == SettingsTab::Logs
+            && self.logs_snapshot.is_none()
+        {
+            self.logs_snapshot = Some(crate::pages::settings::logs::collect_logs_snapshot());
         }
 
         let root = div()
@@ -102,7 +108,7 @@ impl Render for MainWindow {
             .bg(rgba(0x050507f2))
             .border_1()
             .border_color(rgb(0x3d3a39))
-            .child(render_titlebar(window, cx, self.is_maximized))
+            .child(render_titlebar(window, cx, is_maximized))
             .child(
                 div()
                     .flex()
@@ -143,6 +149,7 @@ impl Render for MainWindow {
                             &self.settings_search_input,
                             self.settings_collapsed_groups,
                             self.settings_anim_tokens,
+                            self.logs_snapshot.as_ref(),
                             cx,
                         )
                         .into_any_element(),

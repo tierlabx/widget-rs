@@ -34,7 +34,7 @@ pub fn launch_item(path: &str) {
 
             unsafe {
                 ShellExecuteW(
-                    0,
+                    std::ptr::null_mut(),
                     op_wide.as_ptr(),
                     path_wide.as_ptr(),
                     std::ptr::null(),
@@ -104,7 +104,7 @@ pub fn open_add_dialog(this_entity: WeakEntity<FencesWidget>, target_cat: usize,
                 let is_dir = path.is_dir();
                 let is_file = !is_dir;
                 let added_path = path_str.clone();
-                let _ = async_cx.update(|cx| {
+                async_cx.update(|cx| {
                     let _ = this_entity.update(cx, |this, cx| {
                         if let Some(cat) = this.data.categories.get_mut(target_cat) {
                             cat.collapsed = false;
@@ -124,7 +124,7 @@ pub fn open_add_dialog(this_entity: WeakEntity<FencesWidget>, target_cat: usize,
 
                 if is_file {
                     let _ = crate::system::icon::get_or_extract_icon(&added_path);
-                    let _ = async_cx.update(|cx| {
+                    async_cx.update(|cx| {
                         let _ = this_entity.update(cx, |_, cx| {
                             cx.notify();
                         });

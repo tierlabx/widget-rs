@@ -1,3 +1,4 @@
+mod callbacks;
 pub mod js_plugin;
 pub mod monitor;
 pub mod paths;
@@ -5,6 +6,7 @@ mod settings_window;
 mod widget_window;
 mod window_ops;
 
+pub use callbacks::*;
 pub use js_plugin::{ensure_shell_runtime, get_shell_runtime, init_shell};
 
 pub use monitor::{
@@ -15,7 +17,7 @@ pub use monitor::{
 
 pub use paths::{
     get_all_extension_dirs, get_app_icon_path, get_data_dir, get_extensions_dir, get_log_dir,
-    get_project_dirs,
+    get_project_dirs, invalidate_extension_dirs_cache,
 };
 pub use settings_window::{
     default_settings_window_options, render_settings_shell, render_settings_titlebar,
@@ -121,39 +123,6 @@ impl AppConfig {
 }
 
 impl Global for AppConfig {}
-
-/// 保存回调：由 app crate 注册，插件调用以立即落盘
-pub struct SaveCallback(pub std::sync::Arc<dyn Fn(&AppConfig) + Send + Sync>);
-impl Global for SaveCallback {}
-
-/// 插件位置保存回调
-pub struct SaveBoundsCallback(pub std::sync::Arc<dyn Fn(&mut App)>);
-impl Global for SaveBoundsCallback {}
-
-/// 插件加载卸载切换回调
-#[derive(Clone)]
-pub struct TogglePluginCallback(pub std::sync::Arc<dyn Fn(&mut App, &str, bool)>);
-impl Global for TogglePluginCallback {}
-
-/// 打开插件设置窗口的回调
-#[derive(Clone)]
-pub struct OpenPluginSettingsCallback(pub std::sync::Arc<dyn Fn(&mut App, &str)>);
-impl Global for OpenPluginSettingsCallback {}
-
-/// 打开外部扩展目录的回调
-#[derive(Clone)]
-pub struct OpenExtensionsDirCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
-impl Global for OpenExtensionsDirCallback {}
-
-/// 重新扫描加载外部扩展的回调
-#[derive(Clone)]
-pub struct ReloadExtensionsCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
-impl Global for ReloadExtensionsCallback {}
-
-/// 关闭（隐藏）控制面板主窗口的回调
-#[derive(Clone)]
-pub struct CloseMainWindowCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
-impl Global for CloseMainWindowCallback {}
 
 #[derive(Default)]
 struct PendingSaveState {

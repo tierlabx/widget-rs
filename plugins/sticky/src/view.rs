@@ -2,7 +2,7 @@ use gpui::*;
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 
 use crate::content_panel::render_content_panel;
-use crate::model::{StickyData, StickyModel, STICKY_THEMES};
+use crate::model::{StickyData, StickyModel};
 use crate::sidebar::render_sidebar;
 
 pub struct StickyWidget {
@@ -134,37 +134,6 @@ impl widget_core::WidgetContent for StickyWidget {
 
 impl Render for StickyWidget {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // 主题颜色适配（仅在色值实际变化时写入全局 Theme，避免每帧触发全局观察者通知）
-        let current_color_index = self.data.current().color_index.min(STICKY_THEMES.len() - 1);
-        let is_dark_theme = STICKY_THEMES[current_color_index].is_dark;
-        let (fg, muted_fg, caret, selection) = if is_dark_theme {
-            (
-                hsla(0.0, 0.0, 0.90, 1.0),
-                hsla(0.0, 0.0, 0.65, 1.0),
-                hsla(0.0, 0.0, 0.92, 1.0),
-                hsla(0.0, 0.0, 1.0, 0.18),
-            )
-        } else {
-            (
-                hsla(0.0, 0.0, 0.12, 1.0),
-                hsla(0.0, 0.0, 0.40, 1.0),
-                hsla(0.0, 0.0, 0.10, 1.0),
-                hsla(0.0, 0.0, 0.0, 0.15),
-            )
-        };
-        let colors = &gpui_component::Theme::global(cx).colors;
-        if colors.foreground != fg
-            || colors.muted_foreground != muted_fg
-            || colors.caret != caret
-            || colors.selection != selection
-        {
-            let theme_mut = gpui_component::Theme::global_mut(cx);
-            theme_mut.colors.foreground = fg;
-            theme_mut.colors.muted_foreground = muted_fg;
-            theme_mut.colors.caret = caret;
-            theme_mut.colors.selection = selection;
-        }
-
         let current_idx = self.data.current_index;
 
         div()
