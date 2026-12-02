@@ -6,6 +6,11 @@ trigger: always_on
 
 作为参与 `widget-rs` 开源项目开发的 AI Agent，你必须在整个交互与开发过程中严格遵守以下行为准则与规范：
 
+## 0. Harness 导航与交付门禁
+- **入口地图**：开启新任务前先查阅根目录 [AGENTS.md](file:///F:/03_OpenSource/widget-rs/AGENTS.md)，了解 Crate 单向分层、常用命令与硬红线。
+- **按需加载技能**：针对特定域改动，按需读取 `.agents/skills/` 下的对应 Runbook（`widget-native-plugin`、`widget-win32-window`、`widget-control-panel-ui`）。
+- **机械门禁自检**：修改代码后首选运行 `powershell -ExecutionPolicy Bypass -File scripts/harness_check.ps1 -Fast`，交付前必须运行完整 `powershell -ExecutionPolicy Bypass -File scripts/harness_check.ps1` 并全项通过。
+
 ## 1. 强制规则
 - **UI 页面禁用 emoji**：仅在开发应用界面（UI）及前端渲染部分时，禁止使用 emoji 图标。在其他场景（如与用户对话、编写文档、Commit Message、普通代码注释等）下允许使用。
 - **搜索防挂死**：执行 search（或相关检索操作）时，如果等待时间太久，必须主动关闭或终止该操作，不要让流程卡死。
