@@ -76,9 +76,11 @@ pub fn init_crash_handler() {
         default_hook(panic_info);
     }));
 
-    // 2. 设置 Windows SEH 原生异常捕获
+    // 2. 设置 Windows 栈溢出应急空间保障（32 KB）及 SEH 原生异常捕获
     #[cfg(windows)]
     unsafe {
+        let mut stack_size: u32 = 32 * 1024;
+        windows_sys::Win32::System::Threading::SetThreadStackGuarantee(&mut stack_size);
         windows_sys::Win32::System::Diagnostics::Debug::SetUnhandledExceptionFilter(Some(
             unhandled_exception_filter,
         ));
@@ -115,6 +117,9 @@ unsafe extern "system" fn unhandled_exception_filter(
         _ => "未知系统级原生异常",
     };
 
+    let module_info = describe_address(address);
+    let native_stack = capture_native_backtrace();
+
     let report = format!(
         "================================================================================\n\
          WIDGET-RS 系统底层原生崩溃报告 / NATIVE CRASH REPORT\n\
@@ -124,6 +129,12 @@ unsafe extern "system" fn unhandled_exception_filter(
          系统架构 / Platform  : {} {}\n\
          异常代码 / Code      : {:#010X} ({})\n\
          异常地址 / Address   : {:#018X}\n\
+         异常模块 / Module    : {}\n\
+         \n\
+         --------------------------------------------------------------------------------\n\
+         原生调用栈 / Native Stack Frames:\n\
+         --------------------------------------------------------------------------------\n\
+         {}\n\
          ================================================================================\n",
         timestamp,
         env!("CARGO_PKG_VERSION"),
@@ -131,7 +142,9 @@ unsafe extern "system" fn unhandled_exception_filter(
         std::env::consts::ARCH,
         code,
         code_desc,
-        address
+        address,
+        module_info,
+        native_stack
     );
 
     let saved_paths = write_crash_log(&file_timestamp, &report);
@@ -140,6 +153,71 @@ unsafe extern "system" fn unhandled_exception_filter(
 
     // 传递给系统默认异常处理程序 (0 为 EXCEPTION_CONTINUE_SEARCH)
     0
+}
+
+/// 解析原生地址所属模块名与 RVA 偏移（规避 ASLR 随机基址导致裸地址无法定位）
+#[cfg(windows)]
+unsafe fn describe_address(addr: usize) -> String {
+    use windows_sys::Win32::Foundation::HMODULE;
+    use windows_sys::Win32::System::LibraryLoader::{
+        GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    };
+    if addr == 0 {
+        return "<空地址>".to_string();
+    }
+    let mut hmod: HMODULE = std::ptr::null_mut();
+    let ok = GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        addr as *const u16,
+        &mut hmod,
+    );
+    if ok == 0 || hmod.is_null() {
+        return "<未知模块>".to_string();
+    }
+    let base = hmod as usize;
+    let rva = addr.saturating_sub(base);
+    let mut buf = [0u16; 260];
+    let len = GetModuleFileNameW(hmod, buf.as_mut_ptr(), buf.len() as u32) as usize;
+    let name = if len > 0 && len <= buf.len() {
+        let full = String::from_utf16_lossy(&buf[..len]);
+        full.rsplit(['\\', '/']).next().unwrap_or(&full).to_string()
+    } else {
+        "<未知文件名>".to_string()
+    };
+    format!("{} + {:#X} (Base: {:#018X})", name, rva, base)
+}
+
+/// 采集崩溃现场的原生调用栈帧及模块偏移
+#[cfg(windows)]
+unsafe fn capture_native_backtrace() -> String {
+    use std::fmt::Write as _;
+    let mut frames = [std::ptr::null_mut::<std::ffi::c_void>(); 24];
+    let count = windows_sys::Win32::System::Diagnostics::Debug::RtlCaptureStackBackTrace(
+        0,
+        frames.len() as u32,
+        frames.as_mut_ptr(),
+        std::ptr::null_mut(),
+    ) as usize;
+    let mut out = String::new();
+    for (idx, &frame) in frames[..count.min(frames.len())].iter().enumerate() {
+        if frame.is_null() {
+            continue;
+        }
+        let addr = frame as usize;
+        let _ = writeln!(
+            out,
+            "#{:02}: {:#018X}  {}",
+            idx,
+            addr,
+            describe_address(addr)
+        );
+    }
+    if out.is_empty() {
+        "<未能捕获原生调用栈>".to_string()
+    } else {
+        out.trim_end().to_string()
+    }
 }
 
 /// 获取崩溃日志主存储目录

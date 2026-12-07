@@ -1,4 +1,7 @@
-use super::windows::should_block_sibling_zorder_change;
+use super::windows::{
+    record_original_wnd_proc, resolve_next_wnd_proc, should_block_sibling_zorder_change,
+};
+use std::collections::HashMap;
 use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOZORDER};
 
 const WIDGET_A: isize = 0x1001;
@@ -124,4 +127,76 @@ fn topmost_explicit_and_nozorder_flags_are_never_blocked() {
     assert!(!should_block_sibling_zorder_change(
         WIDGET_A, 0, 0, false, WIDGET_B, WIDGET_B, true, is_widget,
     ));
+}
+
+#[test]
+fn record_original_wnd_proc_rejects_self_and_zero() {
+    let custom_proc = 0x7FF0_1234;
+    let mut map = HashMap::new();
+
+    assert!(!record_original_wnd_proc(&mut map, 0, 0x1000, custom_proc));
+    assert!(!record_original_wnd_proc(
+        &mut map,
+        WIDGET_A,
+        0,
+        custom_proc
+    ));
+    assert!(!record_original_wnd_proc(
+        &mut map,
+        WIDGET_A,
+        custom_proc,
+        custom_proc
+    ));
+    assert!(map.is_empty());
+
+    assert!(record_original_wnd_proc(
+        &mut map,
+        WIDGET_A,
+        0x7FF0_0001,
+        custom_proc
+    ));
+    assert_eq!(map.get(&WIDGET_A), Some(&0x7FF0_0001));
+}
+
+#[test]
+fn record_original_wnd_proc_does_not_overwrite_existing_original() {
+    let custom_proc = 0x7FF0_1234;
+    let orig_proc = 0x7FF0_0001;
+    let second_proc = 0x7FF0_9999;
+    let mut map = HashMap::new();
+
+    assert!(record_original_wnd_proc(
+        &mut map,
+        WIDGET_A,
+        orig_proc,
+        custom_proc
+    ));
+    assert!(record_original_wnd_proc(
+        &mut map,
+        WIDGET_A,
+        second_proc,
+        custom_proc
+    ));
+    assert_eq!(map.get(&WIDGET_A), Some(&orig_proc));
+}
+
+#[test]
+fn resolve_next_wnd_proc_blocks_self_recursion() {
+    let custom_proc = 0x7FF0_1234;
+    let orig_proc = 0x7FF0_0001;
+    let mut map = HashMap::new();
+
+    assert_eq!(resolve_next_wnd_proc(&map, WIDGET_A, custom_proc), None);
+
+    map.insert(WIDGET_A, 0);
+    assert_eq!(resolve_next_wnd_proc(&map, WIDGET_A, custom_proc), None);
+
+    map.insert(WIDGET_A, custom_proc);
+    assert_eq!(resolve_next_wnd_proc(&map, WIDGET_A, custom_proc), None);
+
+    map.insert(WIDGET_A, orig_proc);
+    assert_eq!(
+        resolve_next_wnd_proc(&map, WIDGET_A, custom_proc),
+        Some(orig_proc)
+    );
 }

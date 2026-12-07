@@ -44,37 +44,54 @@ pub fn spawn_plugin_window_and_bind(cx: &mut App, plugin: Arc<dyn widget_core::P
                     .timer(std::time::Duration::from_millis(30))
                     .await;
             }
-            hwnd = cx.update(|cx| {
-                let h = cx
+            let poll_res = cx.update(|cx| {
+                let entry = cx
                     .try_global::<WindowManager>()
                     .and_then(|wm| wm.widget_windows.get(&plugin_id))
-                    .map(|(h, _, _)| *h);
-                if let Some(h) = h {
-                    h.update(cx, |_, win, _| {
-                        use raw_window_handle::HasWindowHandle;
-                        if let Ok(wh) = win.window_handle() {
-                            if let raw_window_handle::RawWindowHandle::Win32(hw) = wh.as_raw() {
-                                return hw.hwnd.get();
-                            }
+                    .copied();
+                match entry {
+                    Some((h, registered_hwnd, _)) if h == handle => {
+                        if registered_hwnd != 0 {
+                            // 已被其他任务绑定，当前轮询任务直接退出避免重复绑定
+                            None
+                        } else {
+                            let extracted = h
+                                .update(cx, |_, win, _| {
+                                    use raw_window_handle::HasWindowHandle;
+                                    if let Ok(wh) = win.window_handle() {
+                                        if let raw_window_handle::RawWindowHandle::Win32(hw) =
+                                            wh.as_raw()
+                                        {
+                                            return hw.hwnd.get();
+                                        }
+                                    }
+                                    0isize
+                                })
+                                .unwrap_or(0);
+                            Some(extracted)
                         }
-                        0isize
-                    })
-                    .unwrap_or(0)
-                } else {
-                    0
+                    }
+                    // 窗口记录已被移除或已被新实例替换，旧异步任务立即退出
+                    _ => None,
                 }
             });
-            if hwnd != 0 {
-                break;
+            match poll_res {
+                None => return,
+                Some(h) if h != 0 => {
+                    hwnd = h;
+                    break;
+                }
+                _ => {}
             }
         }
 
         if hwnd != 0 {
             cx.update(|cx| {
-                let still_registered = cx
+                let can_bind = cx
                     .try_global::<WindowManager>()
-                    .is_some_and(|wm| wm.widget_windows.contains_key(&plugin_id));
-                if !still_registered {
+                    .and_then(|wm| wm.widget_windows.get(&plugin_id))
+                    .is_some_and(|&(h, registered_hwnd, _)| h == handle && registered_hwnd == 0);
+                if !can_bind {
                     return;
                 }
 

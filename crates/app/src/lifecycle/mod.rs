@@ -70,11 +70,12 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
                 });
             }
 
-            // 2. 尝试提取所有插件窗口 HWND
+            // 2. 尝试提取所有尚未绑定 HWND 的插件窗口句柄
             let plugin_handles: Vec<(String, AnyWindowHandle)> = cx
                 .update_global::<WindowManager, _>(|wm, _| {
                     wm.widget_windows
                         .iter()
+                        .filter(|(_, (_, hwnd, _))| *hwnd == 0)
                         .map(|(id, (h, _, _))| (id.to_string(), *h))
                         .collect::<Vec<_>>()
                 });
@@ -114,9 +115,13 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
         cx.update_global::<WindowManager, _>(|wm, cx| {
             let config = cx.try_global::<widget_core::AppConfig>().cloned();
             for (id, hwnd) in &id_hwnd {
-                if let Some(e) = wm.widget_windows.get_mut(id.as_str()) {
-                    e.1 = *hwnd;
+                let Some(e) = wm.widget_windows.get_mut(id.as_str()) else {
+                    continue;
+                };
+                if e.1 != 0 {
+                    continue;
                 }
+                e.1 = *hwnd;
                 widget_core::register_plugin_hwnd(id, *hwnd);
                 let owner_hwnd = crate::window::platform::windows::apply_plugin_window_styles(
                     *hwnd,

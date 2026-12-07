@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallWindowProcW, DefWindowProcW, GetWindowLongW, SetWindowLongPtrW, SetWindowLongW,
-    SetWindowPos, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS, WM_NCCALCSIZE, WM_WINDOWPOSCHANGING,
-    WS_BORDER, WS_CAPTION, WS_EX_CLIENTEDGE, WS_EX_WINDOWEDGE, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, GetWindowLongW, IsWindow,
+    SetWindowLongPtrW, SetWindowLongW, SetWindowPos, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE,
+    HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WINDOWPOS,
+    WM_NCCALCSIZE, WM_NCDESTROY, WM_WINDOWPOSCHANGING, WS_BORDER, WS_CAPTION, WS_EX_CLIENTEDGE,
+    WS_EX_WINDOWEDGE, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 fn original_procs() -> &'static Mutex<HashMap<isize, isize>> {
@@ -27,6 +28,25 @@ unsafe extern "system" fn overlay_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let self_proc = overlay_wnd_proc as *const () as isize;
+    if msg == WM_NCDESTROY {
+        if let Ok(mut b) = forced_bounds().lock() {
+            b.remove(&(hwnd as isize));
+        }
+        let orig = original_procs()
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(&(hwnd as isize)))
+            .unwrap_or(0);
+        if orig != 0 && orig != self_proc {
+            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, orig);
+            let orig_fn: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT =
+                std::mem::transmute(orig);
+            return CallWindowProcW(Some(orig_fn), hwnd, msg, wparam, lparam);
+        }
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
+    }
+
     if msg == WM_NCCALCSIZE && wparam != 0 {
         // 当 wparam 为 TRUE 时，拦截并返回 0 强制让系统把整个窗口当做客户区，
         // 彻底消灭左右下的不可见缩放边框（Invisible resize border）带来的缝隙。
@@ -34,7 +54,11 @@ unsafe extern "system" fn overlay_wnd_proc(
     }
 
     if msg == WM_WINDOWPOSCHANGING {
-        if let Some(&(x, y, w, h)) = forced_bounds().lock().unwrap().get(&(hwnd as isize)) {
+        let forced = forced_bounds()
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&(hwnd as isize)).copied());
+        if let Some((x, y, w, h)) = forced {
             let wp = &mut *(lparam as *mut WINDOWPOS);
             // 恢复为严格贴合屏幕
             wp.x = x;
@@ -45,12 +69,12 @@ unsafe extern "system" fn overlay_wnd_proc(
             wp.flags &= !(SWP_NOMOVE | SWP_NOSIZE);
         }
     }
-    let orig = *original_procs()
+    let orig = original_procs()
         .lock()
-        .unwrap()
-        .get(&(hwnd as isize))
-        .unwrap_or(&0);
-    if orig != 0 {
+        .ok()
+        .and_then(|g| g.get(&(hwnd as isize)).copied())
+        .unwrap_or(0);
+    if orig != 0 && orig != self_proc {
         let orig_fn: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT =
             std::mem::transmute(orig);
         CallWindowProcW(Some(orig_fn), hwnd, msg, wparam, lparam)
@@ -96,17 +120,15 @@ impl Render for BreakOverlay {
                             .unwrap()
                             .insert(hwnd as isize, self.bounds);
 
-                        // 注入自定义 Window Proc 拦截 WM_WINDOWPOSCHANGING
-                        let old_proc = SetWindowLongPtrW(
-                            hwnd,
-                            GWLP_WNDPROC,
-                            overlay_wnd_proc as *const () as isize,
-                        );
-                        if old_proc != 0 {
-                            original_procs()
-                                .lock()
-                                .unwrap()
-                                .insert(hwnd as isize, old_proc);
+                        // 注入自定义 Window Proc 拦截 WM_WINDOWPOSCHANGING（禁止重复子类化导致自递归）
+                        let self_proc = overlay_wnd_proc as *const () as isize;
+                        if GetWindowLongPtrW(hwnd, GWLP_WNDPROC) != self_proc {
+                            let old_proc = SetWindowLongPtrW(hwnd, GWLP_WNDPROC, self_proc);
+                            if old_proc != 0 && old_proc != self_proc {
+                                if let Ok(mut procs) = original_procs().lock() {
+                                    procs.entry(hwnd as isize).or_insert(old_proc);
+                                }
+                            }
                         }
 
                         // 移除标题栏和边框样式，防止拖动
@@ -155,11 +177,18 @@ impl Render for BreakOverlay {
                 if let raw_window_handle::RawWindowHandle::Win32(h) = h.as_raw() {
                     let hwnd = h.hwnd.get() as HWND;
                     unsafe {
-                        forced_bounds().lock().unwrap().remove(&(hwnd as isize));
-                        if let Some(orig) =
-                            original_procs().lock().unwrap().remove(&(hwnd as isize))
-                        {
-                            SetWindowLongPtrW(hwnd, GWLP_WNDPROC, orig);
+                        if let Ok(mut b) = forced_bounds().lock() {
+                            b.remove(&(hwnd as isize));
+                        }
+                        let orig = original_procs()
+                            .lock()
+                            .ok()
+                            .and_then(|mut g| g.remove(&(hwnd as isize)));
+                        let self_proc = overlay_wnd_proc as *const () as isize;
+                        if let Some(orig) = orig {
+                            if orig != 0 && orig != self_proc && IsWindow(hwnd) != 0 {
+                                SetWindowLongPtrW(hwnd, GWLP_WNDPROC, orig);
+                            }
                         }
                     }
                 }

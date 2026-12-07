@@ -2,6 +2,31 @@ use std::sync::{OnceLock, RwLock};
 
 pub static WND_PROCS: OnceLock<RwLock<std::collections::HashMap<isize, isize>>> = OnceLock::new();
 
+/// 记录窗口原始 `WndProc`，严禁写入 `0` 或自定义回调自身，且不覆盖已记录的原始过程。
+pub(crate) fn record_original_wnd_proc(
+    map: &mut std::collections::HashMap<isize, isize>,
+    hwnd: isize,
+    old_proc: isize,
+    custom_proc: isize,
+) -> bool {
+    if hwnd == 0 || old_proc == 0 || old_proc == custom_proc {
+        return false;
+    }
+    map.entry(hwnd).or_insert(old_proc);
+    true
+}
+
+/// 解析待转发的原始 `WndProc`，若为 `0` 或指向自定义回调自身则返回 `None` 以阻断无限递归。
+pub(crate) fn resolve_next_wnd_proc(
+    map: &std::collections::HashMap<isize, isize>,
+    hwnd: isize,
+    custom_proc: isize,
+) -> Option<isize> {
+    map.get(&hwnd)
+        .copied()
+        .filter(|&p| p != 0 && p != custom_proc)
+}
+
 /// 判断在 `WM_WINDOWPOSCHANGING` 中是否应阻断被动 Z 序联动置前。
 ///
 /// 共享桌面宿主（`Progman`/`WorkerW`）的所有小组件构成同一个 Win32 Owner 组：
@@ -59,17 +84,50 @@ pub unsafe extern "system" fn plugin_wnd_proc(
     lparam: isize,
 ) -> isize {
     let hwnd_val = hwnd as isize;
-    let old_proc = {
-        let procs = WND_PROCS.get_or_init(|| RwLock::new(std::collections::HashMap::new()));
-        let guard = procs.read().unwrap();
-        *guard.get(&hwnd_val).unwrap_or(&0)
-    };
+    let self_proc = plugin_wnd_proc as *const () as isize;
 
-    if old_proc == 0 {
+    // 窗口销毁收尾消息：在释放锁后再还原原生窗口过程并转发，彻底防止句柄复用或残余钩子自递归
+    if msg == windows_sys::Win32::UI::WindowsAndMessaging::WM_NCDESTROY {
+        let removed = WND_PROCS
+            .get()
+            .and_then(|procs| procs.write().ok())
+            .and_then(|mut guard| guard.remove(&hwnd_val))
+            .filter(|&p| p != 0 && p != self_proc);
+        if let Some(orig) = removed {
+            windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
+                hwnd,
+                windows_sys::Win32::UI::WindowsAndMessaging::GWLP_WNDPROC,
+                orig,
+            );
+            let orig_fn: unsafe extern "system" fn(
+                windows_sys::Win32::Foundation::HWND,
+                u32,
+                usize,
+                isize,
+            ) -> isize = std::mem::transmute(orig);
+            return windows_sys::Win32::UI::WindowsAndMessaging::CallWindowProcW(
+                Some(orig_fn),
+                hwnd,
+                msg,
+                wparam,
+                lparam,
+            );
+        }
         return windows_sys::Win32::UI::WindowsAndMessaging::DefWindowProcW(
             hwnd, msg, wparam, lparam,
         );
     }
+
+    let old_proc = WND_PROCS
+        .get()
+        .and_then(|procs| procs.read().ok())
+        .and_then(|guard| resolve_next_wnd_proc(&guard, hwnd_val, self_proc));
+
+    let Some(old_proc) = old_proc else {
+        return windows_sys::Win32::UI::WindowsAndMessaging::DefWindowProcW(
+            hwnd, msg, wparam, lparam,
+        );
+    };
 
     let old_proc_fn: unsafe extern "system" fn(
         windows_sys::Win32::Foundation::HWND,

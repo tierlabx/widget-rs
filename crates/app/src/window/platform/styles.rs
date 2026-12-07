@@ -1,7 +1,7 @@
 use std::sync::RwLock;
 use widget_core::AppConfig;
 
-use super::windows::{plugin_wnd_proc, WND_PROCS};
+use super::windows::{plugin_wnd_proc, record_original_wnd_proc, WND_PROCS};
 
 /// 应用小组件窗口的特定样式，彻底禁用原生缩放、保留置顶等特性。
 ///
@@ -10,10 +10,11 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
     let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
     unsafe {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            GetWindowLongW, SetWindowLongPtrW, SetWindowLongW, SetWindowPos, GWLP_WNDPROC,
-            GWL_EXSTYLE, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-            WS_BORDER, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE, WS_EX_TOOLWINDOW,
-            WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+            GetWindowLongPtrW, GetWindowLongW, SetWindowLongPtrW, SetWindowLongW, SetWindowPos,
+            GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
+            SWP_NOZORDER, WS_BORDER, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_CLIENTEDGE,
+            WS_EX_TOOLWINDOW, WS_EX_WINDOWEDGE, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
+            WS_SYSMENU, WS_THICKFRAME,
         };
 
         // 1. 纯净设置 Window Style（清除最小化/最大化按钮样式，防止系统将其视作可最小化窗口）
@@ -132,15 +133,17 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
             );
         }
 
-        // 6. 注入自定义窗口过程
-        let old_proc = SetWindowLongPtrW(
-            hwnd_ptr,
-            GWLP_WNDPROC,
-            plugin_wnd_proc as *const () as isize,
-        );
-        if old_proc != 0 {
-            let procs = WND_PROCS.get_or_init(|| RwLock::new(std::collections::HashMap::new()));
-            procs.write().unwrap().insert(hwnd, old_proc);
+        // 6. 注入自定义窗口过程（禁止重复子类化同一 HWND，防止 CallWindowProcW 自递归栈溢出）
+        let custom_proc = plugin_wnd_proc as *const () as isize;
+        let current_proc = GetWindowLongPtrW(hwnd_ptr, GWLP_WNDPROC);
+        if current_proc != custom_proc {
+            let old_proc = SetWindowLongPtrW(hwnd_ptr, GWLP_WNDPROC, custom_proc);
+            if old_proc != 0 && old_proc != custom_proc {
+                let procs = WND_PROCS.get_or_init(|| RwLock::new(std::collections::HashMap::new()));
+                if let Ok(mut guard) = procs.write() {
+                    record_original_wnd_proc(&mut guard, hwnd, old_proc, custom_proc);
+                }
+            }
         }
 
         // 7. 【核心能力】恢复独立设置（仅在置顶或鼠标穿透开启时应用；普通状态已在第 5 步挂载桌面宿主）
@@ -164,14 +167,21 @@ pub fn cleanup_plugin_window_styles(hwnd: isize) {
     if hwnd == 0 {
         return;
     }
+    let custom_proc = plugin_wnd_proc as *const () as isize;
     let procs = WND_PROCS.get_or_init(|| RwLock::new(std::collections::HashMap::new()));
-    if let Some(old_proc) = procs.write().unwrap().remove(&hwnd) {
-        unsafe {
-            windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
-                hwnd as _,
-                windows_sys::Win32::UI::WindowsAndMessaging::GWLP_WNDPROC,
-                old_proc,
-            );
+    let removed = procs.write().ok().and_then(|mut guard| guard.remove(&hwnd));
+    if let Some(old_proc) = removed {
+        if old_proc != 0 && old_proc != custom_proc {
+            unsafe {
+                let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
+                if windows_sys::Win32::UI::WindowsAndMessaging::IsWindow(hwnd_ptr) != 0 {
+                    windows_sys::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
+                        hwnd_ptr,
+                        windows_sys::Win32::UI::WindowsAndMessaging::GWLP_WNDPROC,
+                        old_proc,
+                    );
+                }
+            }
         }
         println!(
             "[cleanup_plugin_window_styles] 已还原 HWND {} 的 WndProc",
