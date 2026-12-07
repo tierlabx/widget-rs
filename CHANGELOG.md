@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.11.0](https://github.com/tierlabx/widget-rs/releases/tag/v0.11.0) - 2026-12-07
+
+### Added
+
+- 升级 Abyss Glass 2.2 晶莹玻璃与外置耳签、接入高德免Key天气并修复专注尺寸持久化
+
 ## [0.10.6](https://github.com/tierlabx/widget-rs/releases/tag/v0.10.6) - 2026-12-02
 
 ### Fixed
