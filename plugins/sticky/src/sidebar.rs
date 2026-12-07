@@ -27,13 +27,13 @@ impl Render for NoteDragPreview {
             .border_1()
             .border_color(rgb(self.text_hex))
             .shadow_lg()
-            .text_xs()
+            .text_size(px(11.0))
             .text_color(rgb(self.text_hex))
             .child(self.text.clone())
     }
 }
 
-/// 渲染便签左侧紧凑 Tab 侧边栏（宽度 42px，支持垂直滚动与拖拽排序）
+/// 渲染便签左侧外置实体索引耳签轨（宽度 58px，激活外凸 6px 晶蓝耳，休眠内缩透出壁纸）
 pub fn render_sidebar<V: 'static>(
     notes: &[StickyNote],
     current_idx: usize,
@@ -43,21 +43,19 @@ pub fn render_sidebar<V: 'static>(
     on_reorder: impl Fn(&mut V, &mut Window, &mut Context<V>, usize, usize) + 'static + Clone,
     cx: &mut Context<V>,
 ) -> impl IntoElement {
-    let note_count = notes.len();
-
     div()
-        .w(px(42.0))
+        .w(px(58.0))
         .h_full()
         .min_h_0()
         .flex_shrink_0()
         .flex()
         .flex_col()
-        .items_stretch()
-        .gap(px(3.0))
-        .pt(px(10.0))
-        .pb(px(6.0))
+        .items_end()
+        .gap(px(4.0))
+        .pt(px(20.0))
+        .pb(px(8.0))
         .overflow_hidden()
-        // 各便签 Tab 独立滚动列表
+        // 各便签外置索引耳签独立滚动列表
         .child(
             div()
                 .id("sticky-tabs-scroll")
@@ -66,8 +64,8 @@ pub fn render_sidebar<V: 'static>(
                 .w_full()
                 .flex()
                 .flex_col()
-                .items_stretch()
-                .gap(px(3.0))
+                .items_end()
+                .gap(px(4.0))
                 .overflow_x_hidden()
                 .overflow_y_scroll()
                 .track_scroll(tab_scroll_handle)
@@ -75,14 +73,6 @@ pub fn render_sidebar<V: 'static>(
                     let is_active = idx == current_idx;
                     let note_theme = &STICKY_THEMES[note.color_index.min(STICKY_THEMES.len() - 1)];
                     let tab_label = note.tab_label(idx);
-
-                    let active_bg = rgb(note_theme.header_hex);
-                    let active_border = rgb(note_theme.border_hex);
-                    let active_text: Hsla = if note_theme.is_dark {
-                        rgb(0xf0f0f0).into()
-                    } else {
-                        rgb(note_theme.text_hex).into()
-                    };
 
                     let preview_text = note.tab_label(idx);
                     let preview_bg = note_theme.bg_hex;
@@ -92,49 +82,50 @@ pub fn render_sidebar<V: 'static>(
 
                     div()
                         .relative()
-                        .w_full()
-                        .h(px(32.0))
+                        .w(if is_active { px(58.0) } else { px(52.0) })
+                        .h(if is_active { px(32.0) } else { px(30.0) })
                         .flex_shrink_0()
-                        .rounded_l(px(7.0))
-                        .px(px(4.0))
+                        .rounded_l(if is_active { px(8.0) } else { px(7.0) })
+                        .px(px(6.0))
                         .flex()
                         .items_center()
                         .justify_center()
                         .overflow_hidden()
                         .cursor_grab()
-                        .text_size(px(10.5))
+                        .text_size(px(11.0))
                         .font_weight(if is_active {
                             FontWeight::BOLD
                         } else {
                             FontWeight::MEDIUM
                         })
                         .text_color(if is_active {
-                            active_text
+                            rgb(0xffffff)
                         } else {
-                            rgba(0x000000bb).into()
+                            rgb(0xdde6f2)
                         })
                         .bg(if is_active {
-                            active_bg
+                            rgb(0x186ad0)
                         } else {
-                            rgba(0xffffff35)
+                            rgba(0x070d189e)
                         })
-                        .border_1()
+                        .border_t_1()
+                        .border_l_1()
+                        .border_b_1()
                         .border_color(if is_active {
-                            active_border
+                            rgba(0xa8e8ff72)
                         } else {
-                            rgba(0x00000015)
+                            rgba(0xa8dcff33)
                         })
-                        .hover(|s| {
-                            s.bg(if is_active {
-                                active_bg
+                        .hover(move |s| {
+                            if is_active {
+                                s.bg(rgb(0x1e74d8))
                             } else {
-                                rgba(0xffffff60)
-                            })
+                                s.w(px(55.0)).bg(rgba(0x070d18c4)).text_color(rgb(0xf5f8fc))
+                            }
                         })
                         .id(ElementId::Name(format!("sticky-tab-{idx}").into()))
                         .drag_over::<DraggedNote>(|s, _, _, _| {
-                            s.border_color(rgb(note_theme.border_hex))
-                                .bg(rgba(note_theme.bg_hex | 0x99))
+                            s.border_color(rgb(0x56ccf2)).bg(rgba(0x56ccf238))
                         })
                         .on_drop(cx.listener(move |this, drag: &DraggedNote, window, cx| {
                             on_reorder(this, window, cx, drag.from_idx, idx);
@@ -149,17 +140,17 @@ pub fn render_sidebar<V: 'static>(
                         .on_click(cx.listener(move |this, _, window, cx| {
                             on_select(this, window, cx, idx);
                         }))
-                        // 激活时左侧竖条指示
-                        .when(is_active, |d: Stateful<Div>| {
+                        // 休眠耳左上角 5px 语义色点（和纸色识别）
+                        .when(!is_active, |d: Stateful<Div>| {
                             d.child(
                                 div()
                                     .absolute()
-                                    .left(px(0.0))
-                                    .top(px(6.0))
-                                    .bottom(px(6.0))
-                                    .w(px(3.0))
-                                    .rounded_r(px(2.0))
-                                    .bg(rgb(note_theme.text_hex)),
+                                    .left(px(5.0))
+                                    .top(px(5.0))
+                                    .w(px(5.0))
+                                    .h(px(5.0))
+                                    .rounded_full()
+                                    .bg(rgb(note_theme.bg_hex)),
                             )
                         })
                         .child(
@@ -171,40 +162,29 @@ pub fn render_sidebar<V: 'static>(
                         )
                 })),
         )
-        // 底部新建便签按钮（固定不压缩）
+        // 底部新建便签耳签按钮（内缩轻透玻璃耳）
         .child({
             let on_new = on_new.clone();
             div()
-                .w_full()
-                .h(px(26.0))
+                .w(px(52.0))
+                .h(px(28.0))
                 .flex_shrink_0()
-                .rounded_l(px(6.0))
+                .rounded_l(px(7.0))
                 .flex()
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .text_color(rgba(0x00000060))
-                .bg(rgba(0xffffff20))
-                .border_1()
-                .border_color(rgba(0x00000015))
-                .hover(|s| s.bg(rgba(0xffffff60)).text_color(rgba(0x000000cc)))
+                .text_color(rgba(0xe2ecf8cc))
+                .bg(rgba(0x070d187a))
+                .border_t_1()
+                .border_l_1()
+                .border_b_1()
+                .border_color(rgba(0xa8dcff24))
+                .hover(|s| s.w(px(55.0)).bg(rgba(0x070d18bd)).text_color(rgb(0x8ce0fa)))
                 .id("sticky-new-tab")
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_new(this, window, cx);
                 }))
-                .child(Icon::new(IconName::Plus).size(px(11.0)))
-        })
-        // 便签数量指示（固定不压缩）
-        .when(note_count > 1, |d: Div| {
-            d.child(
-                div()
-                    .w_full()
-                    .flex_shrink_0()
-                    .flex()
-                    .justify_center()
-                    .text_size(px(9.0))
-                    .text_color(rgba(0x00000055))
-                    .child(format!("{}/{}", current_idx + 1, note_count)),
-            )
+                .child(Icon::new(IconName::Plus).size(px(12.0)))
         })
 }

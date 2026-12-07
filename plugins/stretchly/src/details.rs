@@ -16,32 +16,32 @@ pub fn render_details_card(
         .flex()
         .flex_col()
         .w_full()
-        .pt(px(6.0))
+        .pt(px(8.0))
         .mt(px(4.0))
         .gap(px(6.0))
         .border_t_1()
-        .border_color(rgba(0xffffff15))
-        // 💡 建议提示条
+        .border_color(rgba(0xd6e2f216))
+        // 建议提示条（无框深井）
         .child(
             div()
                 .flex()
                 .items_center()
                 .gap(px(6.0))
-                .p(px(6.0))
-                .rounded(px(6.0))
-                .bg(rgba(0x00000030))
+                .p(px(8.0))
+                .rounded(px(8.0))
+                .bg(rgba(0x04091238))
                 .child(
                     div()
-                        .text_xs()
-                        .text_color(rgb(0x38bdf8))
+                        .text_size(px(11.0))
+                        .text_color(rgb(0x8ce0fa))
                         .font_weight(FontWeight::MEDIUM)
                         .child("建议:"),
                 )
                 .child(
                     div()
                         .flex_1()
-                        .text_xs()
-                        .text_color(rgba(0xffffff85))
+                        .text_size(px(11.0))
+                        .text_color(rgb(0xdde6f2))
                         .child(tip),
                 ),
         )
@@ -53,19 +53,20 @@ pub fn render_details_card(
                 .justify_between()
                 .w_full()
                 .px(px(2.0))
-                .child(div().text_xs().text_color(rgba(0xffffff50)).child(format!(
-                    "微休周期: 第 {}/{} 轮",
-                    mini_taken + 1,
-                    mini_total
-                )))
                 .child(
                     div()
-                        .px(px(6.0))
-                        .py(px(1.5))
+                        .text_size(px(11.0))
+                        .text_color(rgba(0xe2ecf8cc))
+                        .child(format!("微休周期: 第 {}/{} 轮", mini_taken + 1, mini_total)),
+                )
+                .child(
+                    div()
+                        .px(px(7.0))
+                        .py(px(2.0))
                         .rounded_full()
-                        .text_xs()
+                        .text_size(px(11.0))
                         .text_color(dot_color)
-                        .bg(rgba(0xffffff10))
+                        .bg(rgba(0xffffff14))
                         .child(if is_warning {
                             "预警中"
                         } else if is_paused {

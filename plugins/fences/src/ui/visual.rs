@@ -8,6 +8,7 @@ pub struct DraggedFenceItem {
     pub item_idx: usize,
 }
 
+#[allow(dead_code)]
 pub struct FileVisualInfo {
     pub icon_name: IconName,
     pub icon_color: Hsla,

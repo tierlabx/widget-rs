@@ -209,12 +209,22 @@ impl Render for FencesWidget {
             .flex_col()
             .flex_1()
             .size_full()
-            .bg(rgba(0x060e1db5)) // 优雅深邃青蓝黑半透明收纳底板
-            .rounded(px(14.0))
+            .bg(rgba(0x070d18a8)) // Abyss Glass 2.2：66% 透光晶莹曜石玻璃
+            .rounded(px(16.0))
             .border_1()
-            .border_color(rgba(0x38bdf825)) // 细腻的青蓝微光边框
+            .border_color(rgba(0xa8dcff38)) // 冷星光外轮廓
             .overflow_hidden()
             .min_h_0()
+            // 顶部 1px 玻璃折射高光线
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.0))
+                    .bg(rgba(0xffffff33)),
+            )
             // 智能拖拽归类：程序、快捷方式、网页URL归入第0栏；文件夹归入第1栏；其他归入第2栏
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 handle_external_drop(this, paths, cx);

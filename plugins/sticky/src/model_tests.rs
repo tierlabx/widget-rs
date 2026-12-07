@@ -55,10 +55,11 @@ fn test_sticky_note_lifecycle() {
 
 #[test]
 fn test_sticky_themes() {
-    assert_eq!(STICKY_THEMES.len(), 7);
-    assert_eq!(STICKY_THEMES[0].name, "黄色");
-    assert_eq!(STICKY_THEMES[5].name, "碳黑");
-    assert_eq!(STICKY_THEMES[6].name, "暗夜");
+    assert_eq!(STICKY_THEMES.len(), 8);
+    assert_eq!(STICKY_THEMES[0].name, "和纸");
+    assert_eq!(STICKY_THEMES[5].name, "松烟");
+    assert_eq!(STICKY_THEMES[6].name, "墨蓝");
+    assert_eq!(STICKY_THEMES[7].name, "亚麻");
 }
 
 #[test]

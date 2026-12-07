@@ -4,8 +4,12 @@ use gpui_component::{Icon, IconName};
 
 use crate::view::StretchlyWidget;
 
-/// 展开/折叠健康建议时，根据内容动态自适应调节窗口高度
-pub(super) fn update_window_height(hwnd: isize, show_details: bool) {
+/// 展开/折叠健康建议时，在保留用户当前拖拽宽高的基础上增量调节窗口高度
+pub(super) fn update_window_height(
+    hwnd: isize,
+    show_details: bool,
+    collapsed_phys_h: &mut Option<i32>,
+) {
     if hwnd == 0 {
         return;
     }
@@ -25,8 +29,7 @@ pub(super) fn update_window_height(hwnd: isize, show_details: bool) {
         let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
         let dpi = GetDpiForWindow(hwnd);
         let scale = if dpi == 0 { 1.0 } else { dpi as f32 / 96.0 };
-        let target_log_h = if show_details { 172.0 } else { 78.0 };
-        let target_phys_h = (target_log_h * scale).round() as i32;
+        let delta_phys_h = (94.0 * scale).round() as i32;
 
         let mut rect: RECT = std::mem::zeroed();
         let hr = DwmGetWindowAttribute(
@@ -35,10 +38,22 @@ pub(super) fn update_window_height(hwnd: isize, show_details: bool) {
             &mut rect as *mut _ as *mut _,
             std::mem::size_of::<RECT>() as u32,
         );
-        let phys_w = if hr == 0 || GetWindowRect(hwnd, &mut rect) != 0 {
-            rect.right - rect.left
+        let (phys_w, curr_phys_h) = if hr == 0 || GetWindowRect(hwnd, &mut rect) != 0 {
+            (rect.right - rect.left, rect.bottom - rect.top)
         } else {
-            (280.0 * scale).round() as i32
+            (
+                (288.0 * scale).round() as i32,
+                (96.0 * scale).round() as i32,
+            )
+        };
+
+        let target_phys_h = if show_details {
+            *collapsed_phys_h = Some(curr_phys_h);
+            curr_phys_h + delta_phys_h
+        } else {
+            collapsed_phys_h
+                .take()
+                .unwrap_or_else(|| (curr_phys_h - delta_phys_h).max((78.0 * scale).round() as i32))
         };
 
         SetWindowPos(
@@ -98,25 +113,26 @@ pub(super) fn render_pill_controls(
         .gap(px(6.0))
         .child(
             div()
-                .text_xs()
+                .text_size(px(14.0))
                 .text_color(if is_warning {
-                    rgb(0xfb923c)
+                    rgb(0xf0b44a)
                 } else {
-                    rgba(0xffffffaa)
+                    rgb(0xf5f8fc)
                 })
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(FontWeight::BOLD)
                 .child(time_str),
         )
         .child(
             div()
-                .px(px(6.0))
-                .py(px(2.5))
-                .rounded(px(4.0))
-                .bg(rgba(0xffffff10))
-                .hover(|s| s.bg(rgba(0xffffff20)))
+                .px(px(7.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .bg(rgba(0xffffff12))
+                .hover(|s| s.bg(rgba(0x56ccf224)).text_color(rgb(0x8ce0fa)))
                 .cursor_pointer()
-                .text_xs()
-                .text_color(rgb(0xf1f5f9))
+                .text_size(px(11.0))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(0xdde6f2))
                 .id("pause-btn")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.model_mut().toggle_pause();
@@ -127,15 +143,15 @@ pub(super) fn render_pill_controls(
         .when(is_warning && allow_postpone, |d| {
             d.child(
                 div()
-                    .px(px(6.0))
-                    .py(px(2.5))
-                    .rounded(px(4.0))
-                    .bg(rgba(0xfb923c25))
-                    .hover(|s| s.bg(rgba(0xfb923c40)))
+                    .px(px(7.0))
+                    .py(px(3.0))
+                    .rounded(px(5.0))
+                    .bg(rgba(0xf0b44a24))
+                    .hover(|s| s.bg(rgba(0xf0b44a40)))
                     .cursor_pointer()
-                    .text_xs()
+                    .text_size(px(11.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(0xfb923c))
+                    .text_color(rgb(0xf0b44a))
                     .id("postpone-warning-btn")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.model_mut().postpone();
@@ -149,14 +165,15 @@ pub(super) fn render_pill_controls(
             |d| {
                 d.child(
                     div()
-                        .px(px(6.0))
-                        .py(px(2.5))
-                        .rounded(px(4.0))
-                        .bg(rgba(0x38bdf818))
-                        .hover(|s| s.bg(rgba(0x38bdf830)))
+                        .px(px(7.0))
+                        .py(px(3.0))
+                        .rounded(px(5.0))
+                        .bg(rgba(0x56ccf21f))
+                        .hover(|s| s.bg(rgba(0x56ccf238)).text_color(rgb(0xf5f8fc)))
                         .cursor_pointer()
-                        .text_xs()
-                        .text_color(rgb(0x38bdf8))
+                        .text_size(px(11.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(0x8ce0fa))
                         .id("break-now-btn")
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.model_mut().skip();
@@ -169,14 +186,14 @@ pub(super) fn render_pill_controls(
         .child(
             div()
                 .w(px(24.0))
-                .h(px(22.0))
+                .h(px(24.0))
                 .flex()
                 .justify_center()
                 .items_center()
-                .rounded(px(4.0))
+                .rounded(px(5.0))
                 .cursor_pointer()
-                .text_color(rgba(0xffffffaa))
-                .hover(|s| s.bg(rgba(0xffffff20)).text_color(rgb(0xffffff)))
+                .text_color(rgba(0xe2ecf8cc))
+                .hover(|s| s.bg(rgba(0xffffff1a)).text_color(rgb(0xf5f8fc)))
                 .id("stretchly-expand-btn")
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.toggle_show_details(window);

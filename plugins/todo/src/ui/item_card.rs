@@ -53,45 +53,45 @@ pub fn render_todo_item<V: 'static>(
             .px(px(6.0))
             .py(px(3.5))
             .gap(px(4.0))
-            .bg(rgba(0x0f172af0))
+            .bg(rgba(0x0a101ce6))
             .rounded(px(6.0))
             .border_1()
-            .border_color(rgb(0x38bdf8))
+            .border_color(rgb(0x56ccf2))
             .child(
                 div().flex_1().child(
                     Input::new(props.edit_input)
                         .appearance(false)
                         .bordered(false)
-                        .text_color(hsla(0.0, 0.0, 0.98, 1.0)),
+                        .text_color(rgb(0xf5f8fc)),
                 ),
             )
             .child(
                 render_row_icon_btn(
                     ElementId::Name(format!("todo-confirm-{idx}").into()),
                     IconName::Check,
-                    (18.0, 9.0),
-                    rgb(0x00d992).into(),
-                    rgba(0x00d99245),
-                    rgb(0x00d992),
+                    (20.0, 10.0),
+                    rgb(0x3ed69a).into(),
+                    rgba(0x3ed69a38),
+                    rgb(0x3ed69a),
                     cx.listener(move |this, _, window, cx| {
                         on_confirm(this, window, cx, idx);
                     }),
                 )
-                .bg(rgba(0x00d99220)),
+                .bg(rgba(0x3ed69a20)),
             )
             .child(
                 render_row_icon_btn(
                     ElementId::Name(format!("todo-del-{idx}").into()),
                     IconName::Delete,
-                    (18.0, 9.0),
-                    rgb(0xff6b6b).into(),
-                    rgba(0xff4d4d40),
-                    rgb(0xff6b6b),
+                    (20.0, 10.0),
+                    rgb(0xf26b6b).into(),
+                    rgba(0xf26b6b38),
+                    rgb(0xf26b6b),
                     cx.listener(move |this, _, window, cx| {
                         on_delete(this, window, cx, idx);
                     }),
                 )
-                .bg(rgba(0xff4d4d20)),
+                .bg(rgba(0xf26b6b20)),
             )
             .into_any_element()
     } else {
@@ -110,23 +110,17 @@ pub fn render_todo_item<V: 'static>(
             .flex()
             .flex_col()
             .w_full()
-            .bg(if done {
-                rgba(0x0f172a65)
-            } else {
-                rgba(0x0f172ad0)
-            })
             .rounded(px(6.0))
-            .border_1()
-            .border_color(if is_expanded {
-                rgb(gantt.hex)
-            } else if done {
-                rgba(0xffffff0a)
-            } else {
-                rgba(0xffffff18)
+            .when(is_expanded, |d| {
+                d.bg(rgba(0x070d18a8))
+                    .border_1()
+                    .border_color(rgb(gantt.hex))
             })
-            .hover(|s| s.bg(rgba(0x1e293be5)).border_color(rgba(0xffffff30)))
+            .hover(|s| s.bg(rgba(0xffffff1a)))
             .drag_over::<DraggedTodoItem>(|s, _drag, _window, _cx| {
-                s.border_color(rgb(0x38bdf8)).bg(rgba(0x38bdf825))
+                s.border_1()
+                    .border_color(rgb(0x56ccf2))
+                    .bg(rgba(0x56ccf224))
             })
             .on_drag(
                 DraggedTodoItem {
@@ -166,31 +160,31 @@ pub fn render_todo_item<V: 'static>(
                             .flex_shrink_0()
                             .rounded_full()
                             .bg(if done {
-                                rgba(0xffffff30)
+                                rgba(0xd6e2f233)
                             } else {
                                 rgb(gantt.hex)
                             }),
                     )
                     .child(
                         div()
-                            .w(px(13.0))
-                            .h(px(13.0))
+                            .w(px(14.0))
+                            .h(px(14.0))
                             .flex_shrink_0()
                             .rounded_full()
                             .border_1()
                             .cursor_pointer()
                             .id(ElementId::Name(format!("todo-check-{idx}").into()))
                             .border_color(if done {
-                                rgb(0x00d992)
+                                rgb(0x3ed69a)
                             } else {
-                                rgba(0xffffff77)
+                                rgba(0xd6e2f257)
                             })
                             .bg(if done {
-                                rgba(0x00d99230)
+                                rgba(0x3ed69a28)
                             } else {
                                 rgba(0x00000000)
                             })
-                            .hover(|s| s.border_color(rgb(0x00d992)))
+                            .hover(|s| s.border_color(rgb(0x3ed69a)))
                             .flex()
                             .justify_center()
                             .items_center()
@@ -200,7 +194,7 @@ pub fn render_todo_item<V: 'static>(
                             .when(done, |d: Stateful<Div>| {
                                 d.child(
                                     div()
-                                        .text_color(rgb(0x00d992))
+                                        .text_color(rgb(0x3ed69a))
                                         .child(Icon::new(IconName::Check).size(px(8.0))),
                                 )
                             }),
@@ -217,12 +211,12 @@ pub fn render_todo_item<V: 'static>(
                             .child(
                                 div()
                                     .w_full()
-                                    .text_xs()
+                                    .text_size(px(13.0))
                                     .font_weight(FontWeight::NORMAL)
                                     .text_color(if done {
-                                        rgba(0x94a3b8aa)
+                                        rgba(0xe2ecf8b8)
                                     } else {
-                                        rgb(0xf8fafc)
+                                        rgb(0xdde6f2)
                                     })
                                     .when(done, |d: Div| d.line_through())
                                     .child(text.clone()),
@@ -280,10 +274,10 @@ pub fn render_todo_item<V: 'static>(
                                 render_row_icon_btn(
                                     ElementId::Name(format!("todo-copy-{idx}").into()),
                                     IconName::Copy,
-                                    (16.0, 8.5),
-                                    rgba(0xffffff50).into(),
-                                    rgba(0xffffff15),
-                                    rgb(0x38bdf8),
+                                    (18.0, 9.0),
+                                    rgba(0xe2ecf888).into(),
+                                    rgba(0xffffff1a),
+                                    rgb(0x8ce0fa),
                                     cx.listener(move |_this, _, _window, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
                                             copy_text.clone(),
@@ -298,14 +292,14 @@ pub fn render_todo_item<V: 'static>(
                                 } else {
                                     IconName::ChevronDown
                                 },
-                                (16.0, 8.5),
+                                (18.0, 9.0),
                                 if is_expanded {
                                     rgb(gantt.hex).into()
                                 } else {
-                                    rgba(0xffffff50).into()
+                                    rgba(0xe2ecf888).into()
                                 },
-                                rgba(0xffffff15),
-                                rgb(0xffffff),
+                                rgba(0xffffff1a),
+                                rgb(0xf5f8fc),
                                 cx.listener(move |this, _, window, cx| {
                                     on_expand(this, window, cx, idx);
                                 }),
@@ -313,10 +307,10 @@ pub fn render_todo_item<V: 'static>(
                             .child(render_row_icon_btn(
                                 ElementId::Name(format!("todo-edit-{idx}").into()),
                                 IconName::Redo,
-                                (16.0, 8.5),
-                                rgba(0xffffff50).into(),
-                                rgba(0xffffff15),
-                                rgb(0x00d992),
+                                (18.0, 9.0),
+                                rgba(0xe2ecf888).into(),
+                                rgba(0xffffff1a),
+                                rgb(0x3ed69a),
                                 cx.listener(move |this, _, window, cx| {
                                     on_edit(this, window, cx, idx);
                                 }),
@@ -324,10 +318,10 @@ pub fn render_todo_item<V: 'static>(
                             .child(render_row_icon_btn(
                                 ElementId::Name(format!("todo-del-{idx}").into()),
                                 IconName::Delete,
-                                (16.0, 8.5),
-                                rgba(0xffffff50).into(),
-                                rgba(0xff4d4d25),
-                                rgb(0xff6b6b),
+                                (18.0, 9.0),
+                                rgba(0xe2ecf888).into(),
+                                rgba(0xf26b6b24),
+                                rgb(0xf26b6b),
                                 cx.listener(move |this, _, window, cx| {
                                     on_delete(this, window, cx, idx);
                                 }),

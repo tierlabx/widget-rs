@@ -17,6 +17,7 @@ pub struct StretchlyWidget {
     break_started_at: Option<Instant>,
     cached_hwnd: isize,
     show_details: bool,
+    collapsed_phys_h: Option<i32>,
     config_dirty: bool,
     _config_sub: gpui::Subscription,
     _timer: gpui::Task<()>,
@@ -42,6 +43,7 @@ impl StretchlyWidget {
             break_started_at: None,
             cached_hwnd: 0,
             show_details: false,
+            collapsed_phys_h: None,
             config_dirty: false,
             _config_sub: config_sub,
             _timer,
@@ -90,7 +92,7 @@ impl StretchlyWidget {
                 self.cached_hwnd
             }
         };
-        update_window_height(hwnd, self.show_details);
+        update_window_height(hwnd, self.show_details, &mut self.collapsed_phys_h);
     }
 }
 
@@ -146,40 +148,51 @@ impl Render for StretchlyWidget {
             format!("{} 秒", rem_secs)
         };
 
-        let (dot_color, progress_color, bg_color, status_label) = if is_paused {
-            (rgb(0x94a3b8), rgb(0x64748b), rgba(0x0a1220db), "已暂停")
+        let (dot_color, progress_color, status_label) = if is_paused {
+            (rgb(0xf0b44a), rgb(0xf0b44a), "已暂停")
         } else if is_warning {
-            (rgb(0xfb923c), rgb(0xfb923c), rgba(0x1a0e04eb), "即将休息")
+            (rgb(0xf0b44a), rgb(0xf0b44a), "即将休息")
         } else if is_on_break {
             if matches!(self.model.state, BreakState::MiniBreak) {
-                (rgb(0x38bdf8), rgb(0x38bdf8), rgba(0x06182deb), "微休息中")
+                (rgb(0x56ccf2), rgb(0x56ccf2), "微休息中")
             } else {
-                (rgb(0xa78bfa), rgb(0xa78bfa), rgba(0x160c2eeb), "长休息中")
+                (rgb(0xb392f8), rgb(0xb392f8), "长休息中")
             }
         } else {
-            (rgb(0x34d399), rgb(0x34d399), rgba(0x0a1220db), "专注中")
+            (rgb(0x3ed69a), rgb(0x3ed69a), "专注中")
         };
 
         let show_details = self.show_details;
         let dots: Vec<bool> = (0..mini_total).map(|i| i < mini_taken).collect();
 
         div()
+            .relative()
             .flex()
             .flex_col()
             .flex_1()
             .size_full()
-            .bg(bg_color)
-            .rounded(px(14.0))
+            .bg(rgba(0x070d18a8))
+            .rounded(px(16.0))
             .border_1()
-            .border_color(rgba(0xffffff20))
+            .border_color(rgba(0xa8dcff38))
             .overflow_hidden()
+            // 顶部 1px 玻璃折射高光线
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.0))
+                    .bg(rgba(0xffffff33)),
+            )
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .px(px(12.0))
-                    .py(px(10.0))
+                    .px(px(13.0))
+                    .py(px(11.0))
                     .gap(px(6.0))
                     .child(
                         div()
@@ -201,9 +214,9 @@ impl Render for StretchlyWidget {
                                     )
                                     .child(
                                         div()
-                                            .text_sm()
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_color(rgb(0xf8fafc))
+                                            .text_size(px(13.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(0xf5f8fc))
                                             .child(status_label),
                                     )
                                     .when(!is_warning && !is_paused && mini_total > 1, |d| {
@@ -211,14 +224,14 @@ impl Render for StretchlyWidget {
                                             div()
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(3.0))
+                                                .gap(px(3.5))
                                                 .ml(px(2.0))
                                                 .children(dots.iter().map(|&done| {
-                                                    div().w(px(5.0)).h(px(5.0)).rounded_full().bg(
+                                                    div().w(px(4.5)).h(px(4.5)).rounded_full().bg(
                                                         if done {
-                                                            rgb(0x34d399)
+                                                            rgb(0x3ed69a)
                                                         } else {
-                                                            rgba(0xffffff20)
+                                                            rgba(0xd6e2f22e)
                                                         },
                                                     )
                                                 })),
@@ -239,9 +252,10 @@ impl Render for StretchlyWidget {
                     .child(
                         div()
                             .w_full()
-                            .h(px(3.5))
+                            .h(px(4.0))
                             .rounded_full()
-                            .bg(rgba(0xffffff12))
+                            .bg(rgba(0x03070f8f))
+                            .overflow_hidden()
                             .child(
                                 div()
                                     .h_full()
@@ -257,14 +271,19 @@ impl Render for StretchlyWidget {
                             .justify_between()
                             .items_center()
                             .pt(px(2.0))
-                            .child(div().text_xs().text_color(rgba(0xffffff50)).child(format!(
-                                "微休 {}  长休 {}  跳过 {}",
-                                stats_mini, stats_long, stats_skip
-                            )))
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(rgba(0xffffff50))
+                                    .text_size(px(11.0))
+                                    .text_color(rgba(0xe2ecf8cc))
+                                    .child(format!(
+                                        "微休 {} · 长休 {} · 跳过 {}",
+                                        stats_mini, stats_long, stats_skip
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.0))
+                                    .text_color(rgba(0xe2ecf8cc))
                                     .child(format!("专注 {} 分钟", stats_focus)),
                             ),
                     )

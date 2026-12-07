@@ -278,14 +278,6 @@ impl WindowManager {
                     phys_h = ph;
                 }
 
-                // 对于固定尺寸药丸指示器小部件（如 stretchly），基准逻辑尺寸严格锁定为标准尺寸，杜绝误拉伸及二次放大污染
-                if *id == "stretchly_widget" {
-                    width = 280.0;
-                    height = 78.0;
-                    phys_w = (280.0 * actual_scale).round() as i32;
-                    phys_h = (78.0 * actual_scale).round() as i32;
-                }
-
                 let config_for_id = config.plugins.get(id).cloned();
                 let plugin_cfg = config_for_id.unwrap_or(widget_core::PluginConfig {
                     x: 0.0,

@@ -3,36 +3,31 @@ import { h_flex, v_flex } from "gpui-base";
 import { read_config } from "widget-rs";
 
 /**
- * 根据和风天气图标码或文字描述匹配对应的 SVG 矢量图标文件路径
- * @param {string} iconCode
+ * 根据高德天气代码或中文描述匹配对应的图标文件路径
+ * @param {string} code
  * @param {string} text
  * @returns {string}
  */
-function getWeatherIconPath(iconCode, text = "") {
-  const code = String(iconCode || "").trim();
+function getWeatherIconPath(code, text = "") {
+  const c = String(code || "").trim();
   const desc = String(text || "").trim();
 
   // 优先匹配复合天气（多云/少云/晴间多云）
-  if (["101", "102", "103", "151", "152", "153"].includes(code) || desc.includes("多云") || desc.includes("少云")) return "icons/partly-cloudy.png";
-  if (code === "100" || code === "150" || desc.includes("晴")) return "icons/sunny.png";
-  if (code === "104" || desc.includes("阴")) return "icons/cloudy.png";
-  if (["302", "303", "304"].includes(code) || desc.includes("雷")) return "icons/thunder.png";
-  if ((code.startsWith("3") && code.length === 3) || desc.includes("雨")) return "icons/rainy.png";
-  if ((code.startsWith("4") && code.length === 3) || desc.includes("雪") || desc.includes("雹")) return "icons/snowy.png";
-  if ((code.startsWith("5") && code.length === 3) || /雾|霾|风|沙|尘/.test(desc)) return "icons/fog.png";
+  if (c === "01" || desc.includes("多云") || desc.includes("少云")) return "icons/partly-cloudy.png";
+  if (c === "00" || desc === "晴") return "icons/sunny.png";
+  if (c === "02" || desc.includes("阴")) return "icons/cloudy.png";
+  if (c === "04" || c === "05" || desc.includes("雷")) return "icons/thunder.png";
+  if (desc.includes("雪") || desc.includes("冰雹") || desc.includes("冻")) return "icons/snowy.png";
+  if (desc.includes("雨")) return "icons/rainy.png";
+  if (/雾|霾|风|沙|尘/.test(desc)) return "icons/fog.png";
   return "icons/partly-cloudy.png";
 }
 
 /**
- * 安全读取和风天气配置：
- * 1. 优先读取插件目录下的私有 `config.json`（已被 .gitignore 忽略，保护个人密钥不会被提交到 Git）
- * 2. 其次回退读取 `manifest.json` 中的 `settings` 字段
- * 3. 支持热读取：用户修改 config.json 后点击天气胶囊即可实时生效，无需重启应用
+ * 读取时钟天气配置（免 API Key，支持手动指定城市名 / 6位 adcode / auto）
  */
 function loadWeatherConfig() {
   const defaults = {
-    apiHost: "devapi.qweather.com",
-    apiKey: "",
     location: "auto",
     updateIntervalMs: 20 * 60 * 1000,
   };
@@ -51,13 +46,7 @@ function loadWeatherConfig() {
 }
 
 /**
- * 时钟 (GPUI Shell JavaScript 扩展小组件)
- * 
- * 基于官方 gpui-shell 架构运行，拥有完整的原生 JavaScript 运行环境：
- * - 支持 ES Module 标准语法与面向对象 View 类
- * - 原生 fetch 网络请求调用和风天气实时 API
- * - 纯原生状态响应式更新 (通过 cx.notify 触发渲染)
- * - 与底层 Win32 DirectComposition 亚克力磨砂透明壁纸直通
+ * 时钟与高德免 Key 天气扩展小组件 (Abyss Glass 2.2)
  */
 export default class Clock extends View {
   init(_props, cx) {
@@ -69,28 +58,26 @@ export default class Clock extends View {
     this.colonVisible = true;
     this.weekday = "周--";
     this.monthDay = "--/--";
-    this.weather = this.config.apiKey ? "定位天气中..." : "和风未填Key";
+    this.weather = "获取天气中...";
     this.weatherIcon = "";
     this.tempRange = "";
     this.forecast = [];
     this.isRefreshing = false;
+    /** @type {{ codeToName: Record<string, string>, nameToCode: Record<string, string> } | null} */
+    this.cityCache = null;
 
-    // 立即执行初次时间计算
     this.updateTime();
 
-    // 注册时钟定时任务：每秒更新时间并通知 GPUI 刷新
     this.timer = cx.timer.every(1000, () => {
       this.updateTime();
       cx.notify();
     });
 
-    // 初次获取和风天气与预报（含自动定位）
     cx.spawn(async (taskCx) => {
       await this.updateWeather();
       taskCx.notify();
     });
 
-    // 注册天气定时刷新任务（默认 20 分钟）
     this.weatherTimer = cx.timer.every(this.config.updateIntervalMs || 1200000, (timerCx) => {
       timerCx.spawn(async (taskCx) => {
         await this.updateWeather();
@@ -115,114 +102,184 @@ export default class Clock extends View {
   }
 
   /**
-   * 自动通过 IP 地址定位当前所在城市的经纬度及城市名
+   * 规范化城市名用于匹配高德行政区划映射表
+   * @param {string} name
+   * @returns {string}
    */
-  async getAutoLocation() {
-    const endpoints = [
-      {
-        url: "https://ipwho.is/",
-        parse: (d) => d.success && d.latitude && { coords: `${Number(d.longitude).toFixed(2)},${Number(d.latitude).toFixed(2)}`, city: d.city || "" },
-      },
-      {
-        url: "https://api.ip.sb/geoip",
-        parse: (d) => d.longitude && { coords: `${Number(d.longitude).toFixed(2)},${Number(d.latitude).toFixed(2)}`, city: d.city || "" },
-      },
-      {
-        url: "http://ip-api.com/json/?lang=zh-CN",
-        parse: (d) => d.status === "success" && { coords: `${Number(d.lon).toFixed(2)},${Number(d.lat).toFixed(2)}`, city: d.city || d.regionName || "" },
-      },
-    ];
-
-    for (const { url, parse } of endpoints) {
-      try {
-        const res = await fetch(url);
-        if (res.ok) {
-          /** @type {any} */
-          const d = await res.json();
-          const loc = parse(d);
-          if (loc && loc.coords) return loc;
-        }
-      } catch (_e) {
-        // 继续尝试下一个备选定位源
-      }
-    }
-    return null;
+  normalizeCityName(name) {
+    return String(name || "")
+      .trim()
+      .replace(/(特别行政区|自治州|地区|市|区|县)$/u, "");
   }
 
   /**
-   * 异步调用和风天气 API 并行获取实时天气状况与 3 天天气预报
+   * 加载并缓存高德全量城市编码表（UTF-8）
+   */
+  async loadCityList() {
+    if (this.cityCache) return this.cityCache;
+    const codeToName = {
+      "110000": "北京",
+      "310000": "上海",
+      "120000": "天津",
+      "500000": "重庆",
+    };
+    const nameToCode = {
+      "北京": "110000",
+      "上海": "310000",
+      "天津": "120000",
+      "重庆": "500000",
+    };
+
+    try {
+      const res = await fetch("https://www.amap.com/service/cityList?version=2020");
+      if (res && res.ok) {
+        /** @type {any} */
+        const json = await res.json();
+        const byLetter = json?.data?.cityByLetter || {};
+        for (const list of Object.values(byLetter)) {
+          if (!Array.isArray(list)) continue;
+          for (const item of list) {
+            if (!item || !item.adcode || !item.name) continue;
+            const code = String(item.adcode).trim();
+            const rawName = String(item.name).trim();
+            const norm = this.normalizeCityName(rawName);
+            codeToName[code] = norm || rawName;
+            nameToCode[rawName] = code;
+            if (norm) nameToCode[norm] = code;
+          }
+        }
+        this.cityCache = { codeToName, nameToCode };
+        return this.cityCache;
+      }
+    } catch (err) {
+      console.error("[时钟插件] 加载高德城市表失败:", err);
+    }
+    return { codeToName, nameToCode };
+  }
+
+  /**
+   * 通过国内 IP 定位优先解析当前城市 adcode（提取纯 ASCII 数字避免 GBK 乱码）
+   */
+  async detectAutoAdcode(cityMap) {
+    // 1. 首选国内 PConline IP 定位，直接返回标准 6 位行政区划 code
+    try {
+      const res = await fetch("https://whois.pconline.com.cn/ipJson.jsp?json=true");
+      if (res && res.ok) {
+        const raw = await res.text();
+        const cityMatch = raw.match(/"cityCode"\s*:\s*"(\d{6})"/);
+        const proMatch = raw.match(/"proCode"\s*:\s*"(\d{6})"/);
+        const adcode = (cityMatch && cityMatch[1] !== "000000" ? cityMatch[1] : null)
+          || (proMatch && proMatch[1] !== "000000" ? proMatch[1] : null);
+        if (adcode) {
+          return { adcode, city: cityMap.codeToName[adcode] || "" };
+        }
+      }
+    } catch (_e) {
+      // 回退至国际 GeoIP 接口
+    }
+
+    // 2. 备选 GeoIP 定位接口，匹配中文城市名
+    const fallbacks = [
+      { url: "http://ip-api.com/json/?lang=zh-CN", pick: (d) => d?.status === "success" ? d.city || d.regionName : "" },
+      { url: "https://ipwho.is/", pick: (d) => d?.success ? d.city : "" },
+      { url: "https://api.ip.sb/geoip", pick: (d) => d?.city || "" },
+    ];
+    for (const { url, pick } of fallbacks) {
+      try {
+        const res = await fetch(url);
+        if (res && res.ok) {
+          /** @type {any} */
+          const data = await res.json();
+          const rawCity = String(pick(data) || "").trim();
+          const norm = this.normalizeCityName(rawCity);
+          const matchedCode = cityMap.nameToCode[rawCity] || cityMap.nameToCode[norm];
+          if (matchedCode) {
+            return { adcode: matchedCode, city: cityMap.codeToName[matchedCode] || norm };
+          }
+        }
+      } catch (_e) {
+        // 尝试下一个
+      }
+    }
+
+    return { adcode: "110000", city: "北京" };
+  }
+
+  /**
+   * 将配置项 location 解析为 { adcode, city }
+   */
+  async resolveTargetLocation(location) {
+    const cityMap = await this.loadCityList();
+    const raw = String(location || "auto").trim();
+
+    if (/^\d{6}$/.test(raw)) {
+      return { adcode: raw, city: cityMap.codeToName[raw] || "" };
+    }
+    if (raw !== "" && raw.toLowerCase() !== "auto") {
+      const norm = this.normalizeCityName(raw);
+      const matched = cityMap.nameToCode[raw] || cityMap.nameToCode[norm];
+      if (matched) {
+        return { adcode: matched, city: cityMap.codeToName[matched] || norm };
+      }
+    }
+    return this.detectAutoAdcode(cityMap);
+  }
+
+  /**
+   * 异步调用高德免 Key 免费天气接口，解析实时天气与多天预报
    */
   async updateWeather() {
     this.config = loadWeatherConfig();
-    const { apiKey, apiHost, location } = this.config;
-
-    if (!apiKey || apiKey.trim() === "" || apiKey === "YOUR_QWEATHER_KEY") {
-      this.weather = "和风未填Key";
-      return;
-    }
 
     try {
-      let queryLocation = (location || "auto").trim();
-      let cityName = "";
-
-      // 自动 IP 定位模式
-      if (queryLocation === "auto" || queryLocation === "") {
-        const autoLoc = await this.getAutoLocation();
-        if (autoLoc) {
-          queryLocation = autoLoc.coords;
-          cityName = autoLoc.city;
-        } else {
-          queryLocation = "116.40,39.90";
-          cityName = "北京";
-        }
+      const target = await this.resolveTargetLocation(this.config.location);
+      const weatherUrl = `https://www.amap.com/service/weather?adcode=${encodeURIComponent(target.adcode)}`;
+      const res = await fetch(weatherUrl);
+      if (!res || !res.ok) {
+        throw new Error(`HTTP ${res ? res.status : "ERR"}`);
       }
 
-      const host = (apiHost || "devapi.qweather.com")
-        .trim()
-        .replace(/^https?:\/\//, "")
-        .replace(/\/$/, "");
-
-      const nowUrl = `https://${host}/v7/weather/now?location=${encodeURIComponent(queryLocation)}&key=${apiKey.trim()}&lang=zh`;
-      const forecastUrl = `https://${host}/v7/weather/3d?location=${encodeURIComponent(queryLocation)}&key=${apiKey.trim()}&lang=zh`;
-
-      const [resNow, resForecast] = await Promise.all([
-        fetch(nowUrl).catch(() => null),
-        fetch(forecastUrl).catch(() => null),
-      ]);
-
-      if (resNow && resNow.ok) {
-        /** @type {any} */
-        const data = await resNow.json();
-        if (data.code === "200" && data.now) {
-          const cityPrefix = cityName ? `${cityName} ` : "";
-          this.weather = `${cityPrefix}${data.now.text} ${data.now.temp}°C`;
-          this.weatherIcon = getWeatherIconPath(data.now.icon, data.now.text);
-        } else {
-          console.error("[时钟插件] 和风天气响应异常:", data.code);
-          this.weather = `和风Err ${data.code}`;
-          this.weatherIcon = "";
-        }
+      /** @type {any} */
+      const json = await res.json();
+      const days = json?.data?.data;
+      if (json?.status !== "1" || !Array.isArray(days) || days.length === 0) {
+        throw new Error(json?.data?.message || "天气数据为空");
       }
 
-      if (resForecast && resForecast.ok) {
-        /** @type {any} */
-        const fData = await resForecast.json();
-        if (fData.code === "200" && Array.isArray(fData.daily) && fData.daily.length > 0) {
-          const labels = ["今天", "明天", "后天"];
-          this.forecast = fData.daily.slice(0, 3).map((item, idx) => ({
-            label: labels[idx] || item.fxDate.slice(5),
-            text: item.textDay,
-            tempMin: `${item.tempMin}°`,
-            tempMax: `${item.tempMax}°`,
-            icon: getWeatherIconPath(item.iconDay, item.textDay),
-          }));
-          if (fData.daily[0]) {
-            this.tempRange = `${fData.daily[0].tempMin}°~${fData.daily[0].tempMax}°`;
-          }
-        }
+      const today = days[0];
+      const live = today?.live;
+      if (live && live.weather_name) {
+        const cityPrefix = target.city ? `${target.city} ` : "";
+        const tempStr = live.temperature !== undefined && live.temperature !== "" ? ` ${live.temperature}°C` : "";
+        this.weather = `${cityPrefix}${live.weather_name}${tempStr}`;
+        this.weatherIcon = getWeatherIconPath(live.weather_code, live.weather_name);
+      } else {
+        this.weather = target.city ? `${target.city} 暂无实况` : "暂无天气数据";
+        this.weatherIcon = "";
+      }
+
+      const labels = ["今天", "明天", "后天"];
+      const parsedForecast = [];
+      for (let i = 0; i < Math.min(days.length, 3); i++) {
+        const dayObj = days[i];
+        const fList = Array.isArray(dayObj?.forecast_data) ? dayObj.forecast_data : [];
+        const dayPart = fList.find((item) => item?.daynight === 0) || fList[0];
+        if (!dayPart) continue;
+        parsedForecast.push({
+          label: labels[i] || String(dayObj.forecast_date || "").slice(5),
+          text: dayPart.weather_name || "",
+          tempMin: `${dayPart.min_temp}°`,
+          tempMax: `${dayPart.max_temp}°`,
+          icon: getWeatherIconPath(dayPart.weather_code, dayPart.weather_name),
+        });
+      }
+
+      if (parsedForecast.length > 0) {
+        this.forecast = parsedForecast;
+        this.tempRange = `${parsedForecast[0].tempMin}~${parsedForecast[0].tempMax}`;
       }
     } catch (err) {
-      console.error("[时钟插件] 请求和风天气失败:", err);
+      console.error("[时钟插件] 获取高德天气失败:", err);
       const errMsg = err instanceof Error ? err.message : String(err || "获取失败");
       this.weather = errMsg.length > 12 ? errMsg.slice(0, 12) : errMsg;
       this.weatherIcon = "";
@@ -233,40 +290,37 @@ export default class Clock extends View {
 
   render(_cx) {
     return h_flex()
-      .w_full().h_full().px(16).py(10).gap(12)
+      .w_full().h_full().px(14).py(10).gap(12)
       .items_center().justify_between()
-      .bg("#080f1ecc").rounded(16).border(1).border_color("#ffffff1a")
-      .shadow_lg().hover((el) => el.border_color("#ffffff2e"))
+      .bg("#070d18a8").rounded(16).border(1).border_color("#a8dcff38")
+      .shadow_lg().hover((el) => el.border_color("#a8dcff66"))
       .child(
         // 左侧：时钟核心区
         v_flex().gap(4).justify_center().child(
-          // 大时间行
           h_flex().items_center()
-            .child(div().text_size(36).font_bold().text_color("#f8fafc").child(this.hours))
-            .child(div().text_size(28).font_bold().text_color("#94a3b8")
+            .child(div().text_size(34).font_bold().text_color("#f5f8fc").child(this.hours))
+            .child(div().text_size(26).font_bold().text_color("#a8b8cc")
               .opacity(this.colonVisible ? 1.0 : 0.25).transition("opacity", 350).mx(1).child(":"))
-            .child(div().text_size(36).font_bold().text_color("#f8fafc").child(this.minutes))
-            .child(div().ml(4).mb(14).px(4).py(1).rounded(4).bg("#ffffff12")
-              .border(1).border_color("#ffffff18").text_size(9).font_bold().text_color("#94a3b8").child(this.ampm))
+            .child(div().text_size(34).font_bold().text_color("#f5f8fc").child(this.minutes))
+            .child(div().ml(4).mb(14).px(4).py(1).rounded(4).bg("#ffffff14")
+              .border(1).border_color("#ffffff1e").text_size(9).font_bold().text_color("#cbd5e1").child(this.ampm))
         ).child(
-          // 周历、日期与心跳秒针胶囊
           h_flex().gap(5).items_center()
-            .child(div().px(4).py(1).rounded(4).bg("#ffffff0f").border(1).border_color("#ffffff15")
-              .text_size(10).font_bold().text_color("#cbd5e1").child(this.weekday))
-            .child(div().text_size(10).text_color("#94a3b8").child(this.monthDay))
+            .child(div().px(4).py(1).rounded(4).bg("#ffffff12").border(1).border_color("#ffffff18")
+              .text_size(10).font_bold().text_color("#dde6f2").child(this.weekday))
+            .child(div().text_size(10).text_color("#cbd5e1").child(this.monthDay))
             .child(
-              h_flex().px(4).py(1).gap(3).rounded(4).bg("#00d9921c").border(1).border_color("#00d99244").items_center()
-                .child(div().size(4).rounded(99).bg("#00d992").opacity(this.colonVisible ? 1.0 : 0.35).transition("opacity", 300))
-                .child(div().text_size(10).font_bold().text_color("#00d992").child(this.seconds))
+              h_flex().px(4).py(1).gap(3).rounded(4).bg("#3ed69a20").border(1).border_color("#3ed69a4a").items_center()
+                .child(div().size(4).rounded(99).bg("#3ed69a").opacity(this.colonVisible ? 1.0 : 0.35).transition("opacity", 300))
+                .child(div().text_size(10).font_bold().text_color("#3ed69a").child(this.seconds))
             )
         )
       )
       .child(
-        // 中间微光分隔线
-        div().w(1).h(66).bg("#ffffff14").rounded(1)
+        div().w(1).h(64).bg("#d6e2f218").rounded(1)
       )
       .child(
-        // 右侧：实时气象与未来 3 天天气预报看板
+        // 右侧：高德实时天气与预报看板
         (() => {
           const weatherPanel = v_flex().gap(5).justify_center().flex_1().cursor_pointer()
             .on_click((_, clickCx) => {
@@ -279,42 +333,39 @@ export default class Clock extends View {
               });
             });
 
-          // 上层：实时天气条
           const liveRow = h_flex().w_full().items_center().justify_between().px(6).py(2)
-            .rounded(6).bg("#38bdf814").border(1).border_color("#38bdf833")
-            .hover((el) => el.bg("#38bdf824").border_color("#38bdf866"))
-            .active((el) => el.bg("#38bdf838"));
+            .rounded(7).bg("#56ccf218").border(1).border_color("#56ccf238")
+            .hover((el) => el.bg("#56ccf228").border_color("#56ccf270"))
+            .active((el) => el.bg("#56ccf238"));
 
           const liveLeft = h_flex().gap(5).items_center();
           if (this.weatherIcon) {
             liveLeft.child(image(this.weatherIcon).size(15).flex_shrink_0());
           }
-          liveLeft.child(div().text_size(11).font_bold().text_color("#38bdf8")
+          liveLeft.child(div().text_size(11).font_bold().text_color("#8ce0fa")
             .opacity(this.isRefreshing ? 0.5 : 1.0).transition("opacity", 250).child(this.weather));
           liveRow.child(liveLeft);
 
           if (this.tempRange) {
-            liveRow.child(div().px(4).py(1).rounded(4).bg("#38bdf818")
-              .text_size(9).font_bold().text_color("#7dd3fc").child(this.tempRange));
+            liveRow.child(div().px(4).py(1).rounded(4).bg("#56ccf21e")
+              .text_size(9).font_bold().text_color("#8ce0fa").child(this.tempRange));
           }
           weatherPanel.child(liveRow);
 
-          // 下层：未来 3 天天气预报微卡片
           const forecastRow = h_flex().w_full().gap(4).items_center().justify_between();
           const items = this.forecast.length > 0 ? this.forecast : [
             { label: "今天", tempMin: "--", tempMax: "--", icon: "icons/sunny.png" },
             { label: "明天", tempMin: "--", tempMax: "--", icon: "icons/partly-cloudy.png" },
-            { label: "后天", tempMin: "--", tempMax: "--", icon: "icons/cloudy.png" },
           ];
 
           for (const item of items) {
             forecastRow.child(
-              h_flex().flex_1().px(4).py(2).gap(2).rounded(5).bg("#ffffff08").border(1).border_color("#ffffff0f")
+              h_flex().flex_1().px(6).py(2).gap(3).rounded(6).bg("#04091238").border(1).border_color("#d6e2f214")
                 .items_center().justify_between()
-                .hover((el) => el.bg("#ffffff14").border_color("#ffffff20"))
-                .child(div().text_size(9).text_color("#94a3b8").child(item.label))
+                .hover((el) => el.bg("#ffffff18").border_color("#a8dcff38"))
+                .child(div().text_size(10).text_color("#cbd5e1").child(item.label))
                 .child(image(item.icon).size(12).flex_shrink_0())
-                .child(div().text_size(9).font_bold().text_color("#e2e8f0").child(`${item.tempMin}/${item.tempMax}`))
+                .child(div().text_size(10).font_bold().text_color("#f5f8fc").child(`${item.tempMin}/${item.tempMax}`))
             );
           }
           weatherPanel.child(forecastRow);

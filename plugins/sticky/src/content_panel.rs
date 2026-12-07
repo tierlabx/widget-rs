@@ -6,223 +6,259 @@ use gpui_component::{Icon, IconName};
 use crate::model::STICKY_THEMES;
 use crate::view::StickyWidget;
 
-/// 渲染便签右侧便签纸主内容区（标题栏、调色板、图片预览、多行编辑区）
+/// 渲染便签右侧晶莹外壳与和纸内容卡（标题栏、页码、调色板、图片预览、多行编辑区）
 pub(crate) fn render_content_panel(
     view: &StickyWidget,
     cx: &mut Context<StickyWidget>,
 ) -> impl IntoElement {
     let current_color_index = view.data.current().color_index.min(STICKY_THEMES.len() - 1);
     let theme = &STICKY_THEMES[current_color_index];
-    let (bg_color, header_color, text_color, border_color) = (
-        rgb(theme.bg_hex),
-        rgb(theme.header_hex),
-        rgb(theme.text_hex),
-        rgb(theme.border_hex),
-    );
+    let alpha = if theme.is_dark { 0xe0 } else { 0xf0 };
+    let bg_color = rgba((theme.bg_hex << 8) | alpha);
+    let header_color = rgba((theme.header_hex << 8) | alpha);
+    let text_color = rgb(theme.text_hex);
+    let muted_color = rgb(theme.muted_text_hex);
+    let border_color = rgb(theme.border_hex);
     let show_palette = view.show_palette;
     let images = &view.data.current().images;
+    let note_count = view.data.notes.len();
+    let current_idx = view.data.current_index;
 
-    let text_muted = if theme.is_dark {
-        hsla(0.0, 0.0, 0.85, 1.0)
-    } else {
-        hsla(0.0, 0.0, 0.22, 1.0)
-    };
-    let text_faint = if theme.is_dark {
-        hsla(0.0, 0.0, 0.72, 0.55)
-    } else {
-        hsla(0.0, 0.0, 0.25, 0.45)
-    };
-
+    // 统一 16px 透明光学外壳包裹 10px 微透档案和纸
     div()
+        .relative()
         .flex_1()
         .h_full()
-        .flex()
-        .flex_col()
-        .bg(bg_color)
-        .border_1()
-        .border_color(border_color)
-        .overflow_hidden()
         .min_h_0()
-        // ── Header ────────────────────────────────────────────
+        .bg(rgba(0x070d18a8))
+        .rounded(px(16.0))
+        .border_1()
+        .border_color(rgba(0xa8dcff38))
+        .p(px(6.0))
+        .overflow_hidden()
+        // 顶部 1px 玻璃折射高光线
         .child(
             div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(1.0))
+                .bg(rgba(0xffffff33)),
+        )
+        .child(
+            div()
+                .size_full()
+                .min_h_0()
                 .flex()
-                .items_center()
-                .justify_between()
-                .w_full()
-                .px(px(8.0))
-                .py(px(4.0))
-                .bg(header_color)
-                .border_b_1()
+                .flex_col()
+                .rounded(px(10.0))
+                .bg(bg_color)
+                .border_1()
                 .border_color(border_color)
-                .flex_shrink_0()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(text_muted)
-                        .child(
-                            Input::new(&view.title_input)
-                                .appearance(false)
-                                .bordered(false)
-                                .text_color(text_muted),
-                        ),
-                )
+                .overflow_hidden()
+                // ── Header ────────────────────────────────────────────
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(2.0))
+                        .justify_between()
+                        .w_full()
+                        .h(px(32.0))
+                        .px(px(10.0))
+                        .bg(header_color)
+                        .border_b_1()
+                        .border_color(border_color)
                         .flex_shrink_0()
                         .child(
                             div()
-                                .w(px(22.0))
-                                .h(px(22.0))
+                                .flex_1()
+                                .min_w_0()
                                 .flex()
-                                .justify_center()
                                 .items_center()
-                                .rounded(px(4.0))
-                                .cursor_pointer()
-                                .text_color(text_faint)
-                                .hover(|s| s.bg(rgba(0x00000018)).text_color(text_color))
-                                .id("sticky-palette")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.show_palette = !this.show_palette;
-                                    cx.notify();
-                                }))
-                                .child(Icon::new(IconName::Palette).size(px(12.0))),
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .text_size(px(12.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(text_color)
+                                        .child(
+                                            Input::new(&view.title_input)
+                                                .appearance(false)
+                                                .bordered(false)
+                                                .text_color(text_color),
+                                        ),
+                                )
+                                .when(note_count > 1, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_shrink_0()
+                                            .text_size(px(11.0))
+                                            .text_color(muted_color)
+                                            .child(format!("{}/{}", current_idx + 1, note_count)),
+                                    )
+                                }),
                         )
                         .child(
                             div()
-                                .w(px(22.0))
-                                .h(px(22.0))
                                 .flex()
-                                .justify_center()
                                 .items_center()
-                                .rounded(px(4.0))
-                                .cursor_pointer()
-                                .text_color(text_faint)
-                                .hover(|s| s.bg(rgba(0xff000018)).text_color(rgb(0xff4444)))
-                                .id("sticky-del")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    this.data.delete_current();
-                                    this.sync_inputs_from_current(window, cx);
-                                    this.save_now(cx);
-                                    cx.notify();
-                                }))
-                                .child(Icon::new(IconName::Delete).size(px(12.0))),
+                                .gap(px(2.0))
+                                .flex_shrink_0()
+                                .ml(px(4.0))
+                                .child(
+                                    div()
+                                        .w(px(24.0))
+                                        .h(px(24.0))
+                                        .flex()
+                                        .justify_center()
+                                        .items_center()
+                                        .rounded(px(5.0))
+                                        .cursor_pointer()
+                                        .text_color(muted_color)
+                                        .hover(|s| s.bg(rgba(0x00000018)).text_color(text_color))
+                                        .id("sticky-palette")
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.show_palette = !this.show_palette;
+                                            cx.notify();
+                                        }))
+                                        .child(Icon::new(IconName::Palette).size(px(13.0))),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(24.0))
+                                        .h(px(24.0))
+                                        .flex()
+                                        .justify_center()
+                                        .items_center()
+                                        .rounded(px(5.0))
+                                        .cursor_pointer()
+                                        .text_color(muted_color)
+                                        .hover(|s| s.bg(rgba(0xf26b6b24)).text_color(rgb(0xf26b6b)))
+                                        .id("sticky-del")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.data.delete_current();
+                                            this.sync_inputs_from_current(window, cx);
+                                            this.save_now(cx);
+                                            cx.notify();
+                                        }))
+                                        .child(Icon::new(IconName::Delete).size(px(13.0))),
+                                ),
                         ),
-                ),
-        )
-        // ── 调色板 ────────────────────────────────────────────
-        .when(show_palette, |d| {
-            d.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(5.0))
-                    .px(px(10.0))
-                    .py(px(6.0))
-                    .bg(header_color)
-                    .border_b_1()
-                    .border_color(border_color)
-                    .flex_shrink_0()
-                    .children(STICKY_THEMES.iter().enumerate().map(|(i, t)| {
-                        let is_active = i == current_color_index;
+                )
+                // ── 8 色档案和纸调色板 ─────────────────────────────────
+                .when(show_palette, |d| {
+                    d.child(
                         div()
-                            .w(px(18.0))
-                            .h(px(18.0))
-                            .rounded_full()
-                            .cursor_pointer()
-                            .bg(rgb(t.bg_hex))
-                            .border_2()
-                            .border_color(if is_active {
-                                rgb(0x444444)
-                            } else {
-                                rgb(t.border_hex)
-                            })
-                            .id(ElementId::Name(format!("sticky-color-{i}").into()))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.data.current_mut().color_index = i;
-                                this.show_palette = false;
-                                this.save_now(cx);
-                                cx.notify();
-                            }))
-                    })),
-            )
-        })
-        // ── 图片预览区 ────────────────────────────────────────
-        .when(!images.is_empty(), |d| {
-            d.child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap(px(4.0))
-                    .p(px(6.0))
-                    .border_b_1()
-                    .border_color(border_color)
-                    .flex_shrink_0()
-                    .children(images.iter().enumerate().map(|(img_idx, path)| {
-                        div()
-                            .relative()
-                            .w(px(60.0))
-                            .h(px(60.0))
-                            .rounded(px(4.0))
-                            .overflow_hidden()
-                            .border_1()
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .px(px(10.0))
+                            .py(px(6.0))
+                            .bg(header_color)
+                            .border_b_1()
                             .border_color(border_color)
-                            .child(
-                                img(std::path::PathBuf::from(path))
-                                    .w_full()
-                                    .h_full()
-                                    .object_fit(ObjectFit::Cover),
-                            )
-                            .child(
+                            .flex_shrink_0()
+                            .children(STICKY_THEMES.iter().enumerate().map(|(i, t)| {
+                                let is_active = i == current_color_index;
                                 div()
-                                    .absolute()
-                                    .top(px(2.0))
-                                    .right(px(2.0))
-                                    .w(px(14.0))
-                                    .h(px(14.0))
+                                    .w(px(18.0))
+                                    .h(px(18.0))
                                     .rounded_full()
-                                    .bg(rgba(0x00000088))
-                                    .text_color(rgb(0xffffff))
-                                    .flex()
-                                    .justify_center()
-                                    .items_center()
                                     .cursor_pointer()
-                                    .hover(|s| s.bg(rgba(0xff000088)))
-                                    .id(ElementId::Name(format!("sticky-del-img-{img_idx}").into()))
+                                    .bg(rgb(t.bg_hex))
+                                    .border_2()
+                                    .border_color(if is_active {
+                                        rgb(0x56ccf2)
+                                    } else {
+                                        rgb(t.border_hex)
+                                    })
+                                    .id(ElementId::Name(format!("sticky-color-{i}").into()))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        let imgs = &mut this.data.current_mut().images;
-                                        if img_idx < imgs.len() {
-                                            imgs.remove(img_idx);
-                                        }
+                                        this.data.current_mut().color_index = i;
+                                        this.show_palette = false;
                                         this.save_now(cx);
                                         cx.notify();
                                     }))
-                                    .child(Icon::new(IconName::Close).size(px(7.0))),
-                            )
-                    })),
-            )
-        })
-        // ── 文本编辑区 ────────────────────────────────────────
-        .child(
-            div()
-                .flex_1()
-                .w_full()
-                .min_h_0()
-                .overflow_hidden()
-                .text_sm()
-                .text_color(text_color)
+                            })),
+                    )
+                })
+                // ── 图片预览区 ────────────────────────────────────────
+                .when(!images.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(4.0))
+                            .p(px(6.0))
+                            .border_b_1()
+                            .border_color(border_color)
+                            .flex_shrink_0()
+                            .children(images.iter().enumerate().map(|(img_idx, path)| {
+                                div()
+                                    .relative()
+                                    .w(px(60.0))
+                                    .h(px(60.0))
+                                    .rounded(px(5.0))
+                                    .overflow_hidden()
+                                    .border_1()
+                                    .border_color(border_color)
+                                    .child(
+                                        img(std::path::PathBuf::from(path))
+                                            .w_full()
+                                            .h_full()
+                                            .object_fit(ObjectFit::Cover),
+                                    )
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top(px(2.0))
+                                            .right(px(2.0))
+                                            .w(px(15.0))
+                                            .h(px(15.0))
+                                            .rounded_full()
+                                            .bg(rgba(0x00000088))
+                                            .text_color(rgb(0xffffff))
+                                            .flex()
+                                            .justify_center()
+                                            .items_center()
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(rgba(0xf26b6bc0)))
+                                            .id(ElementId::Name(
+                                                format!("sticky-del-img-{img_idx}").into(),
+                                            ))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let imgs = &mut this.data.current_mut().images;
+                                                if img_idx < imgs.len() {
+                                                    imgs.remove(img_idx);
+                                                }
+                                                this.save_now(cx);
+                                                cx.notify();
+                                            }))
+                                            .child(Icon::new(IconName::Close).size(px(8.0))),
+                                    )
+                            })),
+                    )
+                })
+                // ── 文本编辑区 ────────────────────────────────────────
                 .child(
-                    Textarea::new(&view.input)
-                        .appearance(false)
-                        .bordered(false)
-                        .size_full()
-                        .text_color(text_color),
+                    div()
+                        .flex_1()
+                        .w_full()
+                        .min_h_0()
+                        .overflow_hidden()
+                        .text_size(px(13.0))
+                        .line_height(px(20.0))
+                        .text_color(text_color)
+                        .child(
+                            Textarea::new(&view.input)
+                                .appearance(false)
+                                .bordered(false)
+                                .size_full()
+                                .text_color(text_color),
+                        ),
                 ),
         )
 }

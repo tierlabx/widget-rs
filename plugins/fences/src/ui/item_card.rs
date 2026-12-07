@@ -26,10 +26,10 @@ impl Render for DragPreview {
             .gap(px(6.0))
             .px(px(8.0))
             .py(px(5.0))
-            .rounded(px(6.0))
-            .bg(rgba(0x0f172af0))
+            .rounded(px(8.0))
+            .bg(rgba(0x0a101ce6))
             .border_1()
-            .border_color(rgb(0x38bdf8))
+            .border_color(rgb(0x56ccf2))
             .shadow_lg();
 
         if let Some(ref path) = self.native_icon_path {
@@ -38,13 +38,13 @@ impl Render for DragPreview {
             )));
             row = row.child(
                 div()
-                    .w(px(22.0))
-                    .h(px(22.0))
-                    .rounded(px(5.0))
-                    .bg(rgba(0xffffff22))
-                    .border_1()
-                    .border_color(rgba(0xffffff30))
-                    .p(px(1.5))
+                    .w(px(24.0))
+                    .h(px(24.0))
+                    .rounded(px(6.0))
+                    .bg(rgba(0xffffff16))
+                    .border_t_1()
+                    .border_color(rgba(0xffffff24))
+                    .p(px(2.0))
                     .overflow_hidden()
                     .child(img(img_source).size_full()),
             );
@@ -58,9 +58,9 @@ impl Render for DragPreview {
 
         row.child(
             div()
-                .text_xs()
+                .text_size(px(11.0))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(0xf8fafc))
+                .text_color(rgb(0xf5f8fc))
                 .child(self.name.clone()),
         )
     }
@@ -91,6 +91,7 @@ pub fn render_item_card(
     let preview_native_icon = native_icon.clone();
 
     let full_name = item.name.clone();
+    let is_web_link = matches!(visual.badge_text.as_deref(), Some("WEB") | Some("URL"));
 
     div()
         .id(ElementId::Name(
@@ -98,16 +99,15 @@ pub fn render_item_card(
         ))
         .group("item_card")
         .relative()
-        .w(px(60.0))
-        .h(px(68.0))
+        .w(px(64.0))
+        .h(px(74.0))
         .rounded(px(8.0))
-        .bg(visual.bg_color)
-        .border_1()
-        .border_color(rgba(0x38bdf825))
         .tooltip(move |_window, cx| cx.new(|_cx| Tooltip::new(full_name.clone())).into())
-        .hover(|s| s.bg(rgba(0x0f172ae8)).border_color(rgba(0x38bdf880)))
+        .hover(|s| s.bg(rgba(0xffffff1a)))
         .drag_over::<DraggedFenceItem>(|s, _drag, _window, _cx| {
-            s.border_color(rgb(0x38bdf8)).bg(rgba(0x38bdf840))
+            s.border_1()
+                .border_color(rgb(0x56ccf2))
+                .bg(rgba(0x56ccf222))
         })
         .on_drag(
             DraggedFenceItem { cat_idx, item_idx },
@@ -144,8 +144,8 @@ pub fn render_item_card(
                 .flex_col()
                 .items_center()
                 .justify_center()
-                .p(px(2.0))
-                .gap(px(3.0))
+                .p(px(4.0))
+                .gap(px(6.0))
                 .cursor_pointer()
                 .id(ElementId::Name(
                     format!("fence-launch-{cat_idx}-{item_idx}").into(),
@@ -161,12 +161,16 @@ pub fn render_item_card(
                         d
                     }
                 })
-                // 图标展示区域：包裹微透明高质感底衬，彻底解决暗色/全黑 Favicon 看不清的问题
+                // 36x36 统一玻璃图标底座 + 右上角外链矢量角标（绝不遮挡应用名称）
                 .child(
                     div()
                         .relative()
-                        .w(px(32.0))
-                        .h(px(32.0))
+                        .w(px(36.0))
+                        .h(px(36.0))
+                        .rounded(px(9.0))
+                        .bg(rgba(0xffffff16))
+                        .border_t_1()
+                        .border_color(rgba(0xffffff24))
                         .flex()
                         .justify_center()
                         .items_center()
@@ -177,69 +181,63 @@ pub fn render_item_card(
                                 ));
                                 parent.child(
                                     div()
-                                        .w(px(30.0))
-                                        .h(px(30.0))
-                                        .rounded(px(6.0))
-                                        .bg(rgba(0xffffff20)) // 柔和微光底板，强化对比度
-                                        .border_1()
-                                        .border_color(rgba(0xffffff28))
-                                        .p(px(2.0))
+                                        .w(px(26.0))
+                                        .h(px(26.0))
+                                        .rounded(px(5.0))
                                         .overflow_hidden()
                                         .child(img(img_source).size_full()),
                                 )
                             } else {
-                                let mut icon_box = parent
+                                parent
                                     .text_color(visual.icon_color)
-                                    .child(Icon::new(visual.icon_name).size(px(22.0)));
-
-                                if let Some(badge) = visual.badge_text {
-                                    icon_box = icon_box.child(
-                                        div()
-                                            .absolute()
-                                            .bottom(px(-2.0))
-                                            .right(px(-4.0))
-                                            .px(px(2.5))
-                                            .py(px(0.5))
-                                            .rounded(px(3.0))
-                                            .bg(rgba(0x0f172af0))
-                                            .border_1()
-                                            .border_color(visual.badge_color)
-                                            .text_color(visual.badge_color)
-                                            .font_weight(FontWeight::BOLD)
-                                            .text_size(px(7.5))
-                                            .line_height(px(8.0))
-                                            .child(badge),
-                                    );
-                                }
-                                icon_box
+                                    .child(Icon::new(visual.icon_name).size(px(19.0)))
                             }
+                        })
+                        .when(is_web_link, |parent| {
+                            parent.child(
+                                div()
+                                    .absolute()
+                                    .top(px(-3.0))
+                                    .right(px(-3.0))
+                                    .w(px(14.0))
+                                    .h(px(14.0))
+                                    .rounded_full()
+                                    .bg(rgba(0x0e131ef0))
+                                    .border_1()
+                                    .border_color(rgba(0xd6e2f230))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_color(rgb(0xb392f8))
+                                    .child(Icon::new(IconName::ExternalLink).size(px(8.0))),
+                            )
                         }),
                 )
-                // 项目名称文本
+                // 项目名称文本（11px 清晰零遮挡）
                 .child(
                     div()
                         .w_full()
                         .px(px(2.0))
                         .text_center()
-                        .text_size(px(10.0))
-                        .line_height(px(12.0))
+                        .text_size(px(11.0))
+                        .line_height(px(13.0))
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(0xe2e8f0))
+                        .text_color(rgb(0xdde6f2))
                         .overflow_hidden()
                         .text_ellipsis()
                         .child(item.name.clone()),
                 ),
         )
-        // ── 移除按钮（右上角红色微徽章，悬停出现）────────────────
+        // ── 移除按钮（右上角珊瑚红微徽章，悬停出现）────────────────
         .child(
             div()
                 .absolute()
-                .top(px(-4.0))
-                .right(px(-4.0))
-                .w(px(14.0))
-                .h(px(14.0))
-                .rounded(px(7.0))
-                .bg(rgb(0xef4444))
+                .top(px(-3.0))
+                .right(px(-3.0))
+                .w(px(15.0))
+                .h(px(15.0))
+                .rounded_full()
+                .bg(rgb(0xf26b6b))
                 .border_1()
                 .border_color(rgb(0xffffff))
                 .flex()

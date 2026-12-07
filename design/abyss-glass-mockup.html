@@ -1,0 +1,1479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abyss Glass 2.2 · Crystalline Obsidian — widget-rs</title>
+<style>
+:root{
+  /* ═══ Crystalline Obsidian 2.1 Core Tokens (66% Shell + 22% Well = 26.5% Net Translucency) ═══ */
+  --shell-alpha: 0.66;
+  --surface-shell: rgba(7, 13, 24, var(--shell-alpha));
+  --surface-well: rgba(4, 9, 18, 0.22);
+  --surface-well-head: rgba(4, 9, 18, 0.16);
+  --surface-input: rgba(3, 7, 15, 0.30);
+  --surface-plate: rgba(255, 255, 255, 0.085);
+  --surface-hover: rgba(255, 255, 255, 0.10);
+  --surface-selected: rgba(255, 255, 255, 0.14);
+  --surface-float: rgba(10, 16, 28, 0.90);
+
+  --rim-outer: rgba(168, 220, 255, 0.22);
+  --rim-specular: rgba(255, 255, 255, 0.20);
+  --rim-bottom: rgba(0, 0, 0, 0.28);
+  --hairline: rgba(214, 226, 242, 0.085);
+
+  --accent: #56CCF2;
+  --accent-soft: #8CE0FA;
+  --accent-tint: rgba(86, 204, 242, 0.14);
+  --accent-ring: rgba(86, 204, 242, 0.38);
+
+  --emerald: #3ED69A;
+  --amber: #F0B44A;
+  --coral: #F26B6B;
+  --iris: #B392F8;
+
+  --ink-1: #F5F8FC;
+  --ink-2: #DDE6F2;
+  --ink-3: rgba(226, 236, 248, 0.80);
+  --ink-4: rgba(226, 236, 248, 0.72);
+
+  /* Sticky Archival Paper (default 01 Ivory, 94% paper translucency) */
+  --paper-bg: rgba(244, 236, 216, 0.94);
+  --paper-head: rgba(234, 224, 197, 0.95);
+  --paper-bd: #DDD0AE;
+  --paper-ink1: #241F16;
+  --paper-ink2: #5F533E;
+
+  --shadow-shell:
+    0 24px 48px -16px rgba(5, 11, 22, 0.48),
+    0 6px 16px -4px rgba(5, 11, 22, 0.28);
+
+  --drawer-h: 312px;
+  --mono: "Cascadia Mono", ui-monospace, Consolas, "SF Mono", monospace;
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  font-family:var(--font);
+  color:var(--ink-2);
+  background-color:#1E65C6;
+  overflow:hidden;
+  user-select:none;
+  -webkit-font-smoothing:antialiased;
+  transition:background .45s ease;
+}
+body[data-bg="dawn"]{background-color:#98AAB9}
+body[data-bg="midnight"]{background-color:#09111C}
+body[data-bg="sand"]{background-color:#C6B8A5}
+
+/* ═══════════ 四套桌面氛围壁纸 ═══════════ */
+.wallpaper{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  transition:opacity .45s ease, background .45s ease;
+}
+/* 1. Sky 晴空流云（默认：清澈晴朗天蓝 + 穿透组件背后的柔和体积云层） */
+body[data-bg="sky"] .wallpaper{
+  background:
+    radial-gradient(380px 240px at 14% 46%, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(460px 260px at 26% 62%, rgba(236, 246, 255, 0.62) 0%, rgba(236, 246, 255, 0) 74%),
+    radial-gradient(520px 300px at 48% 36%, rgba(244, 250, 255, 0.72) 0%, rgba(244, 250, 255, 0) 70%),
+    radial-gradient(440px 260px at 80% 44%, rgba(240, 248, 255, 0.64) 0%, rgba(240, 248, 255, 0) 72%),
+    radial-gradient(340px 220px at 74% 24%, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(640px 440px at 16% 10%, rgba(125, 198, 255, 0.42) 0%, rgba(125, 198, 255, 0) 68%),
+    linear-gradient(164deg, #1659BA 0%, #2574D8 44%, #4D9EF2 100%);
+}
+/* 2. Dawn 晨雾（北欧冷银建筑光影） */
+body[data-bg="dawn"] .wallpaper{
+  background:
+    radial-gradient(960px 660px at 14% 6%, rgba(242, 247, 252, 0.94) 0%, rgba(242, 247, 252, 0) 64%),
+    radial-gradient(760px 600px at 86% 92%, rgba(74, 91, 108, 0.58) 0%, rgba(74, 91, 108, 0) 62%),
+    radial-gradient(540px 440px at 64% 34%, rgba(255, 250, 240, 0.56) 0%, rgba(255, 250, 240, 0) 70%),
+    linear-gradient(156deg, #CBD6E1 0%, #A2B2C2 46%, #748594 100%);
+}
+/* 2. Midnight 深海（午夜极光地平线） */
+body[data-bg="midnight"] .wallpaper{
+  background:
+    radial-gradient(980px 520px at 26% 12%, rgba(36, 94, 138, 0.42) 0%, rgba(36, 94, 138, 0) 66%),
+    radial-gradient(780px 560px at 78% 76%, rgba(22, 62, 92, 0.46) 0%, rgba(22, 62, 92, 0) 64%),
+    radial-gradient(480px 320px at 54% 48%, rgba(86, 204, 242, 0.10) 0%, rgba(86, 204, 242, 0) 70%),
+    linear-gradient(164deg, #0E1826 0%, #09111C 52%, #050911 100%);
+}
+/* 3. Sand 暖沙（日光洞石与和煦沙丘） */
+body[data-bg="sand"] .wallpaper{
+  background:
+    radial-gradient(920px 640px at 18% 10%, rgba(255, 251, 244, 0.92) 0%, rgba(255, 251, 244, 0) 64%),
+    radial-gradient(740px 580px at 84% 88%, rgba(163, 146, 124, 0.56) 0%, rgba(163, 146, 124, 0) 64%),
+    radial-gradient(520px 420px at 66% 32%, rgba(246, 236, 219, 0.62) 0%, rgba(246, 236, 219, 0) 70%),
+    linear-gradient(156deg, #EAE2D6 0%, #D1C4B2 48%, #ACA08F 100%);
+}
+.wallpaper::after{
+  content:"";position:fixed;inset:0;pointer-events:none;opacity:.048;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode:overlay;
+}
+.horizon{
+  position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.38;
+  background:radial-gradient(140% 110% at 18% 6%, transparent 48%, rgba(12, 20, 32, 0.28) 100%);
+}
+
+/* ═══════════ 桌面舞台缩放容器 ═══════════ */
+.stage{
+  position:fixed;inset:0 0 46px 0;z-index:5;
+  display:flex;align-items:flex-start;justify-content:center;
+  padding-top:26px;
+  transition:padding-top .34s cubic-bezier(.2,.8,.2,1);
+}
+body.pal .stage{
+  inset:0 0 var(--drawer-h) 0;
+  padding-top:10px;
+}
+.scene{
+  position:relative;width:1188px;height:688px;
+  transform:scale(1.08);transform-origin:top center;
+  transition:transform .34s cubic-bezier(.2,.8,.2,1);
+}
+body.pal .scene{
+  transform:translateX(120px) scale(0.77);
+}
+
+/* ═══════════ 统一光学玻璃外壳 ═══════════ */
+.w{
+  position:absolute;
+  background:var(--surface-shell);
+  border:1px solid var(--rim-outer);
+  border-radius:16px;
+  padding:6px;
+  display:flex;
+  overflow:hidden;
+  z-index:5;
+  box-shadow:
+    inset 0 1px 0 var(--rim-specular),
+    inset 0 -1px 0 var(--rim-bottom),
+    var(--shadow-shell);
+}
+.w::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(180deg, rgba(255,255,255,0.085) 0%, rgba(255,255,255,0.020) 28%, rgba(255,255,255,0) 62%);
+}
+.w > *{position:relative;z-index:1}
+
+/* ═══════════ 1. FENCES 桌面收纳 ═══════════ */
+.fences{
+  left:32px;top:24px;width:256px;height:524px;
+  flex-direction:column;gap:6px;
+}
+.sec{
+  background:var(--surface-well);
+  border-radius:10px;
+  overflow:hidden;
+  display:flex;flex-direction:column;min-height:0;
+  transition:flex .22s ease;
+}
+.sec.grow{flex:1}
+.sec-h{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 10px;flex:0 0 auto;
+  background:var(--surface-well-head);
+  border-bottom:1px solid var(--hairline);
+  cursor:pointer;
+  transition:background .15s ease;
+}
+.sec-h:hover{background:rgba(255,255,255,0.052)}
+.sec-h-l{display:flex;align-items:center;gap:6px;min-width:0}
+.chev{display:flex;color:var(--ink-3);transition:transform .2s ease}
+.sec.collapsed .chev{transform:rotate(-90deg)}
+.chev svg{width:12px;height:12px}
+.ico{display:flex}
+.ico svg{width:14px;height:14px}
+.ico.cy{color:var(--accent)}
+.ico.am{color:var(--amber)}
+.ico.mi{color:var(--emerald)}
+.sec-t{font-size:12px;font-weight:700;color:var(--ink-1);letter-spacing:.01em;white-space:nowrap}
+.sec-n{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.sec-a{display:flex;gap:8px;flex:0 0 auto;align-items:center}
+.tbtn{
+  font-size:11px;line-height:1;font-weight:500;
+  color:var(--accent-soft);cursor:pointer;
+  padding:3px 5px;border-radius:5px;
+  transition:background .12s ease,color .12s ease;
+}
+.tbtn:hover{background:var(--accent-tint);color:var(--ink-1)}
+.tbtn.v{color:#C8AEFA}
+.tbtn.v:hover{background:rgba(179,146,248,0.14);color:var(--ink-1)}
+
+.sec-b{padding:6px;overflow:hidden}
+.sec.collapsed .sec-b,.sec.collapsed .empty-wrap{display:none}
+.sec.collapsed.grow{flex:0 0 auto}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+
+.app{
+  position:relative;height:74px;border-radius:8px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  padding:4px 2px;cursor:pointer;
+  transition:background .14s ease;
+}
+.app:hover{background:var(--surface-hover)}
+.plate{
+  position:relative;
+  width:36px;height:36px;border-radius:9px;
+  background:var(--surface-plate);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.14);
+  display:flex;align-items:center;justify-content:center;
+  transition:transform .14s ease,background .14s ease;
+}
+.app:hover .plate{transform:translateY(-1px);background:rgba(255,255,255,0.095)}
+.plate svg{width:19px;height:19px}
+/* 右上角极简矢量角标：不遮挡文字，零字符噪音 */
+.kind-glyph{
+  position:absolute;right:-3px;top:-3px;
+  width:14px;height:14px;border-radius:999px;
+  background:rgba(14, 19, 30, 0.94);
+  border:1px solid rgba(214,226,242,0.18);
+  display:flex;align-items:center;justify-content:center;
+  color:var(--accent-soft);
+}
+.kind-glyph.web{color:var(--iris)}
+.kind-glyph svg{width:8px;height:8px}
+
+.nm{
+  font-size:11px;line-height:13px;font-weight:450;
+  color:var(--ink-2);
+  max-width:72px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;
+}
+.slot{
+  height:74px;border-radius:8px;
+  border:1.5px dashed rgba(86, 204, 242, 0.44);
+  background:rgba(86, 204, 242, 0.06);
+  display:flex;align-items:center;justify-content:center;
+}
+.slot-dot{
+  width:6px;height:6px;border-radius:999px;
+  background:rgba(86, 204, 242, 0.55);
+}
+.empty-wrap{
+  flex:1;padding:10px;display:flex;
+}
+.empty{
+  flex:1;padding:14px 12px;border-radius:7px;
+  border:1px dashed rgba(214, 226, 242, 0.14);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  font-size:12px;color:var(--ink-4);letter-spacing:.01em;
+}
+.empty svg{width:18px;height:18px;opacity:.65}
+
+/* 拖拽幽灵卡：置顶画布层 */
+.ghost{
+  position:absolute;left:304px;top:248px;width:74px;height:78px;z-index:16;
+  background:var(--surface-float);
+  border:1px solid rgba(86, 204, 242, 0.52);
+  border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+  transform:rotate(-2deg) scale(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    0 18px 34px -8px rgba(4, 9, 18, 0.72),
+    0 4px 10px rgba(4, 9, 18, 0.45);
+}
+.ghost-cursor{
+  position:absolute;right:6px;bottom:4px;
+  width:14px;height:14px;color:var(--ink-1);
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,0.75));
+}
+
+/* ═══════════ 2. STRETCHLY 专注计时 ═══════════ */
+.st{
+  left:32px;top:564px;width:288px;height:102px;
+  flex-direction:column;padding:0;
+}
+.st-b{
+  display:flex;flex-direction:column;flex:1;
+  padding:11px 13px 10px;justify-content:space-between;
+}
+.st-r{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-l{display:flex;align-items:center;gap:7px}
+.dot{
+  width:8px;height:8px;border-radius:999px;
+  background:var(--emerald);flex:0 0 auto;
+  box-shadow:0 0 0 3px rgba(62, 214, 154, 0.16);
+  transition:background .2s ease,box-shadow .2s ease;
+}
+.st.paused .dot{
+  background:var(--amber);
+  box-shadow:0 0 0 3px rgba(240, 180, 74, 0.16);
+}
+.st-s{font-size:13px;font-weight:650;color:var(--ink-1);letter-spacing:-.005em}
+.mini{display:flex;gap:3.5px;align-items:center;margin-left:2px}
+.mini i{width:4.5px;height:4.5px;border-radius:999px;background:rgba(214,226,242,0.18)}
+.mini i.on{background:var(--emerald)}
+.mini i.cur{background:var(--accent);box-shadow:0 0 0 2px rgba(86,204,242,0.2)}
+
+.st-c{display:flex;align-items:center;gap:6px}
+.st-t{
+  font-size:15px;font-weight:700;color:var(--ink-1);
+  font-variant-numeric:tabular-nums;letter-spacing:-.01em;
+}
+.st-btn{
+  font-size:11px;font-weight:500;line-height:1;
+  color:var(--ink-2);
+  background:rgba(255,255,255,0.065);
+  padding:4px 8px;border-radius:5px;cursor:pointer;
+  transition:background .12s ease,color .12s ease;
+}
+.st-btn:hover{background:var(--accent-tint);color:var(--accent-soft)}
+
+.bar{
+  height:4px;border-radius:999px;
+  background:rgba(3, 6, 12, 0.56);
+  overflow:hidden;position:relative;
+}
+.bar i{
+  display:block;height:100%;width:42%;border-radius:999px;
+  background:linear-gradient(90deg, var(--emerald) 0%, var(--accent) 100%);
+  transition:width .3s ease, background .2s ease;
+}
+.st.paused .bar i{background:var(--amber)}
+
+.st-f{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums;
+}
+
+/* ═══════════ 3 & 4. 外置实体索引耳签容器（敬业签风格） ═══════════ */
+.widget-with-ears{
+  position:absolute;
+  display:flex;align-items:stretch;
+  background:transparent;
+  overflow:visible;
+  z-index:5;
+}
+.sk-wrap{left:386px;top:116px;width:374px;height:288px}
+.td-wrap{left:806px;top:42px;width:350px;height:368px}
+
+.widget-body{
+  position:relative;flex:1;min-width:0;height:100%;
+  z-index:5;
+}
+
+.ear-rail{
+  width:58px;flex:0 0 58px;
+  display:flex;flex-direction:column;align-items:flex-end;gap:4px;
+  padding-top:24px;padding-bottom:10px;
+  background:transparent;
+  margin-right:-1px;
+  z-index:6;
+}
+.ear{
+  position:relative;
+  width:52px;height:30px;flex:0 0 30px;
+  border-radius:7px 0 0 7px;
+  padding:0 6px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:500;color:var(--ink-2);
+  background:rgba(7, 13, 24, calc(var(--shell-alpha) - 0.04));
+  border:1px solid rgba(168, 220, 255, 0.20);
+  border-right:none;
+  box-shadow:inset -3px 0 6px rgba(0, 0, 0, 0.24);
+  cursor:pointer;white-space:nowrap;
+  transition:width .16s cubic-bezier(.2,.8,.2,1), background .14s ease, color .14s ease, box-shadow .16s ease;
+}
+.ear:hover{
+  width:55px;
+  background:rgba(7, 13, 24, calc(var(--shell-alpha) + 0.10));
+  color:var(--ink-1);
+}
+.ear.on{
+  width:58px;height:32px;flex:0 0 32px;
+  border-radius:8px 0 0 8px;
+  font-weight:650;color:#FFFFFF;
+  background:linear-gradient(135deg, #1562C8 0%, #1E74D8 100%);
+  border:1px solid rgba(168, 232, 255, 0.45);
+  border-right:none;
+  box-shadow:
+    inset 0 1px 0 rgba(168, 232, 255, 0.52),
+    0 6px 14px rgba(4, 10, 22, 0.36);
+}
+.ear.on:hover{width:58px}
+.ear .lb{max-width:44px;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.ear-dot{
+  position:absolute;left:5px;top:5px;
+  width:5px;height:5px;border-radius:999px;
+  box-shadow:0 0 0 1px rgba(0,0,0,0.28);
+  transition:opacity .12s ease;
+}
+.ear.on .ear-dot{opacity:0}
+.ear-add{
+  width:52px;height:28px;flex:0 0 28px;
+  border-radius:7px 0 0 7px;
+  display:flex;align-items:center;justify-content:center;
+  color:var(--ink-3);cursor:pointer;
+  background:rgba(7, 13, 24, calc(var(--shell-alpha) - 0.16));
+  border:1px solid rgba(168, 220, 255, 0.14);
+  border-right:none;
+  box-shadow:inset -3px 0 6px rgba(0, 0, 0, 0.20);
+  transition:width .16s cubic-bezier(.2,.8,.2,1), background .14s ease, color .14s ease;
+}
+.ear-add:hover{
+  width:55px;
+  background:rgba(7, 13, 24, calc(var(--shell-alpha) + 0.08));
+  color:var(--accent-soft);
+}
+.ear-add svg{width:12px;height:12px}
+
+.paper{
+  position:relative;
+  flex:1;min-width:0;display:flex;flex-direction:column;
+  border-radius:10px;overflow:hidden;
+  background:var(--paper-bg);
+  border:1px solid var(--paper-bd);
+  transition:background .25s ease,border-color .25s ease;
+}
+.ph{
+  height:32px;flex:0 0 32px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 6px 0 12px;
+  background:var(--paper-head);
+  border-bottom:1px solid var(--paper-bd);
+  transition:background .25s ease,border-color .25s ease;
+}
+.ph-l{display:flex;align-items:baseline;gap:7px}
+.pt{font-size:12px;font-weight:650;color:var(--paper-ink1);letter-spacing:.01em}
+.pt-idx{font-size:11px;font-weight:500;color:var(--paper-ink2);font-variant-numeric:tabular-nums}
+.pa{display:flex;gap:3px;align-items:center}
+.pb{
+  width:24px;height:24px;border-radius:5px;
+  display:flex;align-items:center;justify-content:center;
+  color:var(--paper-ink2);cursor:pointer;
+  transition:background .12s ease,color .12s ease;
+}
+.pb:hover{background:rgba(128,128,128,0.14);color:var(--paper-ink1)}
+.pb svg{width:13px;height:13px}
+
+/* 纸张调色Popover */
+.paper-pop{
+  position:absolute;right:8px;top:36px;z-index:15;
+  padding:8px;border-radius:8px;
+  background:var(--surface-float);
+  border:1px solid var(--rim-outer);
+  box-shadow:0 12px 26px rgba(4,9,18,0.55);
+  display:none;grid-template-columns:repeat(4,20px);gap:6px;
+}
+.paper-pop.open{display:grid}
+.pp-dot{
+  width:20px;height:20px;border-radius:5px;cursor:pointer;
+  border:1px solid rgba(255,255,255,0.22);
+  transition:transform .12s ease,border-color .12s ease;
+}
+.pp-dot:hover{transform:scale(1.1)}
+.pp-dot.active{border:2px solid var(--accent)}
+
+.pc{
+  padding:11px 13px;font-size:13px;line-height:20px;
+  color:var(--paper-ink1);flex:1;overflow:hidden;
+  transition:color .25s ease;
+}
+.pc .d{color:var(--paper-ink2);font-size:11px;font-weight:500;letter-spacing:.02em}
+.pc .ln{display:flex;gap:8px;align-items:baseline}
+.pc .ln b{font-weight:650;min-width:28px;color:var(--paper-ink1)}
+.pc .sp{height:1px;background:var(--paper-bd);margin:9px 0;opacity:.85}
+.pc .q{color:var(--paper-ink2);font-size:12px;line-height:19px}
+
+.panel{
+  flex:1;min-width:0;display:flex;flex-direction:column;gap:8px;padding:10px;
+  background:var(--surface-well);border-radius:10px;overflow:hidden;
+}
+.ph2{display:flex;align-items:center;justify-content:space-between;padding:0 2px}
+.pht{display:flex;align-items:baseline;gap:7px}
+.pht .n{font-size:12px;font-weight:700;color:var(--ink-1)}
+.pht .c{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.pha{display:flex;gap:4px;color:var(--ink-3);align-items:center}
+.pha-btn{
+  width:24px;height:24px;border-radius:5px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  transition:background .12s ease,color .12s ease;
+}
+.pha-btn:hover{background:var(--surface-hover);color:var(--ink-1)}
+.pha-btn svg{width:12px;height:12px}
+
+.inp{
+  display:flex;align-items:center;gap:7px;height:32px;flex:0 0 32px;padding:0 9px;
+  border-radius:7px;background:var(--surface-input);
+  border:1px solid rgba(214,226,242,0.065);
+}
+.inp .pl{
+  width:14px;height:14px;flex:0 0 14px;color:var(--accent-soft);
+  display:flex;align-items:center;justify-content:center;
+}
+.inp .pl svg{width:10px;height:10px}
+.inp .ph3{font-size:12px;color:var(--ink-4)}
+
+.list{display:flex;flex-direction:column;gap:2px;flex:1;overflow:hidden;margin:0 -4px}
+.row{
+  display:flex;align-items:center;gap:6px;height:31px;flex:0 0 31px;padding:0 5px;
+  border-radius:6px;position:relative;cursor:pointer;
+  transition:background .12s ease;
+}
+.row:hover,.row.hov{background:var(--surface-hover)}
+.hnd{width:5px;display:flex;flex-direction:column;gap:2px;opacity:0;transition:opacity .12s ease}
+.row:hover .hnd,.row.hov .hnd{opacity:.42}
+.hnd i{height:1.3px;border-radius:1px;background:var(--ink-2)}
+.rb{width:2.5px;height:13px;border-radius:999px;flex:0 0 2.5px}
+.rc{
+  width:14px;height:14px;border-radius:999px;flex:0 0 14px;
+  border:1.2px solid rgba(214,226,242,0.34);
+  display:flex;align-items:center;justify-content:center;
+  transition:border-color .14s ease,background .14s ease;
+}
+.rc svg{width:8px;height:8px;color:transparent}
+.row .tx{
+  flex:1;font-size:13px;color:var(--ink-2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.row .tm{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.row.done .tx{color:var(--ink-4);text-decoration:line-through;text-decoration-color:rgba(214,226,242,0.28)}
+.row.done .rb{background:rgba(214,226,242,0.20)!important}
+.row.done .rc{border-color:rgba(62,214,154,0.68);background:rgba(62,214,154,0.16)}
+.row.done .rc svg{color:var(--emerald)}
+.dvh{
+  display:flex;align-items:center;gap:5px;padding:8px 5px 4px;
+  font-size:11px;font-weight:500;color:var(--ink-3);letter-spacing:.01em;
+}
+.dvh svg{width:11px;height:11px;opacity:.75}
+
+/* ═══════════ 任务栏 ═══════════ */
+.taskbar{
+  position:fixed;left:0;right:0;bottom:0;height:46px;z-index:30;
+  background:rgba(244, 242, 238, 0.56);
+  backdrop-filter:blur(24px) saturate(120%);
+  border-top:1px solid rgba(255,255,255,0.52);
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  transition:background .35s ease,border-color .35s ease;
+}
+body[data-bg="midnight"] .taskbar{
+  background:rgba(10, 15, 24, 0.72);
+  border-top:1px solid rgba(176, 220, 255, 0.14);
+}
+.tb-i{
+  width:28px;height:28px;border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  color:rgba(24, 34, 46, 0.65);
+}
+body[data-bg="midnight"] .tb-i{color:var(--ink-3)}
+.tb-i svg{width:17px;height:17px}
+.tb-i.on{background:rgba(24,34,46,0.10);color:rgba(24,34,46,0.90)}
+body[data-bg="midnight"] .tb-i.on{background:rgba(255,255,255,0.12);color:var(--ink-1)}
+.tb-c{
+  position:absolute;right:22px;font-size:11px;line-height:14px;text-align:right;
+  color:rgba(24,34,46,0.82);font-variant-numeric:tabular-nums;
+}
+body[data-bg="midnight"] .tb-c{color:var(--ink-2)}
+.tb-c span{display:block;font-size:11px;color:rgba(24,34,46,0.62)}
+body[data-bg="midnight"] .tb-c span{color:var(--ink-3)}
+
+/* ═══════════ 底部控制胶囊与水印 ═══════════ */
+.mark{
+  position:fixed;right:22px;bottom:60px;z-index:31;
+  font-size:12px;letter-spacing:.03em;text-align:right;line-height:17px;
+  color:rgba(22, 32, 44, 0.72);
+  transition:bottom .3s cubic-bezier(.2,.8,.2,1), color .3s ease;
+}
+.mark b{font-weight:650;color:rgba(18, 26, 36, 0.88)}
+body[data-bg="midnight"] .mark,body[data-bg="sky"] .mark{color:#EBF3FF}
+body[data-bg="midnight"] .mark b,body[data-bg="sky"] .mark b{color:#FFFFFF}
+
+.tools{
+  position:fixed;left:22px;bottom:60px;z-index:38;
+  display:flex;align-items:center;gap:8px;
+  transition:bottom .3s cubic-bezier(.2,.8,.2,1);
+}
+.tool-pill{
+  display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
+  background:rgba(10, 14, 22, 0.78);
+  border:1px solid rgba(176, 220, 255, 0.16);
+  box-shadow:0 8px 20px rgba(6,12,22,0.28);
+  backdrop-filter:blur(16px);
+}
+.toggle{
+  font-family:var(--font);font-size:11px;font-weight:500;letter-spacing:.02em;
+  color:var(--ink-2);background:transparent;border:none;
+  border-radius:999px;padding:5px 12px;cursor:pointer;
+  transition:background .14s ease,color .14s ease;
+}
+.toggle:hover{color:var(--ink-1);background:rgba(255,255,255,0.08)}
+.toggle.active{
+  color:var(--accent-soft);
+  background:var(--accent-tint);
+  box-shadow:inset 0 0 0 1px rgba(86,204,242,0.26);
+}
+body.ann #t,body.pal #p{
+  color:var(--accent-soft);
+  background:var(--accent-tint);
+  box-shadow:inset 0 0 0 1px rgba(86,204,242,0.28);
+}
+
+/* ═══════════ 标注锚点与浮窗 ═══════════ */
+.pin{
+  position:absolute;min-width:22px;height:22px;padding:0 5px;border-radius:999px;z-index:20;
+  background:var(--surface-float);
+  border:1px solid rgba(86, 204, 242, 0.75);
+  box-shadow:0 0 0 3px rgba(6,12,22,0.42), 0 4px 10px rgba(0,0,0,0.4);
+  color:var(--accent-soft);font-size:11px;font-weight:700;
+  display:none;align-items:center;justify-content:center;
+  font-variant-numeric:tabular-nums;
+}
+body.ann .pin{display:flex}
+.notes{
+  position:fixed;right:22px;bottom:100px;width:368px;z-index:32;
+  display:none;flex-direction:column;gap:9px;
+  padding:16px 18px;border-radius:12px;
+  background:rgba(10, 14, 22, 0.92);
+  border:1px solid var(--rim-outer);
+  box-shadow:inset 0 1px 0 var(--rim-specular), 0 22px 48px rgba(4,9,18,0.58);
+  backdrop-filter:blur(16px);
+}
+body.ann .notes{display:flex}
+.notes h4{font-size:12px;font-weight:700;color:var(--accent-soft);letter-spacing:.03em;margin-bottom:2px}
+.n{display:flex;gap:9px;font-size:12px;line-height:17px;color:var(--ink-3)}
+.n b{color:var(--accent-soft);font-weight:700;font-variant-numeric:tabular-nums;min-width:18px}
+.n em{font-style:normal;color:var(--ink-1);font-weight:500}
+
+/* ═══════════ 博物馆级色卡标本抽屉 ═══════════ */
+.sheet{
+  position:fixed;left:0;right:0;bottom:0;z-index:36;
+  height:var(--drawer-h);
+  transform:translateY(104%);
+  transition:transform .32s cubic-bezier(.2,.8,.2,1);
+  background:rgba(9, 13, 21, 0.96);
+  border-top:1px solid rgba(176, 220, 255, 0.20);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.10), 0 -24px 56px -18px rgba(4, 9, 18, 0.82);
+  backdrop-filter:blur(22px) saturate(125%);
+  display:flex;flex-direction:column;
+  padding:14px 24px 12px;
+}
+body.pal .sheet{transform:translateY(0)}
+body.pal .tools{bottom:calc(var(--drawer-h) + 14px)}
+body.pal .mark{bottom:calc(var(--drawer-h) + 14px)}
+body.pal .notes{bottom:calc(var(--drawer-h) + 14px)}
+
+.sh-top{
+  display:flex;align-items:center;gap:12px;flex:0 0 auto;
+  padding-bottom:10px;border-bottom:1px solid var(--hairline);
+}
+.sh-ttl{font-size:13px;font-weight:700;letter-spacing:.03em;color:var(--ink-1)}
+.sh-ttl b{font-weight:700;color:var(--accent-soft)}
+.sh-sub{font-size:12px;color:var(--ink-3)}
+.sh-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+.fmt-switch{
+  display:flex;gap:2px;padding:4px 5px;border-radius:8px;
+  background:rgba(255,255,255,0.06);border:1px solid var(--hairline);
+}
+.fmt-btn{
+  font-family:var(--mono);font-size:11px;font-weight:500;
+  color:var(--ink-3);background:transparent;border:none;
+  padding:4px 10px;border-radius:5px;cursor:pointer;
+  transition:background .12s ease,color .12s ease;
+}
+.fmt-btn.active{background:var(--accent-tint);color:var(--accent-soft)}
+.alpha-ctrl{
+  display:flex;align-items:center;gap:8px;
+  padding:4px 10px;border-radius:8px;
+  background:rgba(255,255,255,0.05);border:1px solid var(--hairline);
+  font-size:12px;color:var(--ink-2);
+}
+.alpha-ctrl input{width:78px;accent-color:var(--accent);cursor:pointer}
+.alpha-ctrl code{font-family:var(--mono);font-size:11px;color:var(--accent-soft);min-width:32px;text-align:right}
+.sh-x{
+  font-family:var(--font);font-size:12px;font-weight:500;
+  color:var(--ink-2);background:rgba(255,255,255,0.06);
+  border:1px solid var(--hairline);
+  border-radius:7px;padding:5px 13px;cursor:pointer;
+}
+.sh-x:hover{color:var(--accent-soft);border-color:rgba(86,204,242,0.36)}
+
+.sh-body{
+  flex:1;display:grid;
+  grid-template-columns:1.25fr 1.12fr 1.05fr 0.95fr 1.15fr;
+  gap:16px;padding-top:12px;min-height:0;
+}
+.grp{
+  display:flex;flex-direction:column;gap:9px;min-width:0;
+  padding-left:16px;border-left:1px solid var(--hairline);
+}
+.grp:first-child{padding-left:0;border-left:none}
+.grp-t{
+  display:flex;align-items:baseline;justify-content:space-between;
+  font-size:12px;font-weight:700;color:var(--ink-2);letter-spacing:.03em;
+}
+.grp-t span{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--ink-3)}
+
+/* 色片网格 */
+.chips-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sw{
+  display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;
+  background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);
+  cursor:pointer;transition:background .12s ease,border-color .12s ease;
+}
+.sw:hover{background:rgba(255,255,255,0.075);border-color:rgba(86,204,242,0.35)}
+.sw-box{
+  position:relative;width:28px;height:28px;flex:0 0 28px;
+  border-radius:6px;overflow:hidden;
+  border:1px solid rgba(255,255,255,0.16);
+}
+.sw-box.on-wall{
+  background:
+    radial-gradient(24px 18px at 66% 36%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0) 75%),
+    linear-gradient(155deg,#1D68C8 0%,#4EA1F3 100%);
+}
+.sw-box.on-shell{
+  background:
+    radial-gradient(24px 18px at 68% 34%, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0) 75%),
+    linear-gradient(155deg,#1A3352 0%,#264B73 100%);
+}
+.sw-box i{position:absolute;inset:0;display:block}
+.sw-meta{min-width:0;display:flex;flex-direction:column;gap:1px}
+.sw-meta b{font-size:11px;font-weight:600;color:var(--ink-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw-meta code{
+  font-family:var(--mono);font-size:11px;color:var(--ink-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* 文字阶梯列表 */
+.tl{display:flex;flex-direction:column;gap:6px}
+.tl-r{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.025);
+}
+.tl-r span{font-size:12px;white-space:nowrap}
+.tl-r code{font-family:var(--mono);font-size:11px;color:var(--ink-3)}
+
+/* 8色和纸色片 */
+.pw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pw-card{
+  display:flex;flex-direction:column;gap:3px;cursor:pointer;
+  padding:4px;border-radius:7px;background:rgba(255,255,255,0.03);
+  border:1px solid transparent;transition:border-color .12s ease,background .12s ease;
+}
+.pw-card:hover{background:rgba(255,255,255,0.07);border-color:rgba(86,204,242,0.35)}
+.pw-card.active{border-color:var(--accent);background:var(--accent-tint)}
+.pw-chip{
+  height:28px;border-radius:5px;border:1px solid rgba(255,255,255,0.22);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:650;
+}
+.pw-lbl{font-size:11px;color:var(--ink-3);text-align:center;white-space:nowrap}
+
+/* 同心几何与约束 */
+.geom{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;
+  background:rgba(255,255,255,0.03);border:1px solid var(--hairline);
+}
+.geom-nest{
+  width:48px;height:40px;flex:0 0 48px;border-radius:11px;
+  border:1px solid rgba(176,220,255,0.45);padding:4px;
+  display:flex;align-items:stretch;
+}
+.geom-nest > span{
+  flex:1;border-radius:7px;border:1px solid rgba(86,204,242,0.55);padding:3px;
+  display:flex;align-items:stretch;
+}
+.geom-nest > span > span{
+  flex:1;border-radius:4px;background:rgba(86,204,242,0.22);
+}
+.geom-txt{font-size:12px;line-height:17px;color:var(--ink-3)}
+.geom-txt b{color:var(--ink-1);font-weight:600}
+.ru{display:flex;flex-direction:column;gap:5px}
+.ru div{
+  position:relative;padding-left:11px;font-size:12px;line-height:17px;color:var(--ink-3);
+}
+.ru div::before{
+  content:"";position:absolute;left:0;top:7px;width:4px;height:4px;
+  border-radius:999px;background:var(--accent);
+}
+.ru em{font-style:normal;color:var(--ink-1);font-weight:500}
+
+.sh-foot{
+  flex:0 0 auto;display:flex;align-items:center;gap:20px;
+  margin-top:8px;padding-top:8px;border-top:1px solid var(--hairline);
+  font-size:12px;color:var(--ink-3);
+}
+.sh-foot b{color:var(--ink-1);font-weight:600;margin-right:6px}
+.sh-foot .r{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--ink-3)}
+
+/* 复制 Toast */
+.toast{
+  position:fixed;left:50%;top:22px;z-index:80;
+  transform:translate(-50%, -18px);opacity:0;pointer-events:none;
+  padding:7px 14px;border-radius:999px;
+  background:var(--surface-float);border:1px solid rgba(86,204,242,0.42);
+  box-shadow:0 12px 28px rgba(4,9,18,0.55);
+  font-family:var(--mono);font-size:12px;color:var(--accent-soft);
+  transition:transform .2s ease,opacity .2s ease;
+}
+.toast.show{transform:translate(-50%, 0);opacity:1}
+</style>
+</head>
+<body data-bg="sky">
+
+<div class="wallpaper"></div>
+<div class="horizon"></div>
+
+<main class="stage">
+<div class="scene">
+
+  <!-- ══════════ 1. 桌面收纳 Fences ══════════ -->
+  <section class="w fences" aria-label="桌面收纳小组件">
+    <div class="sec">
+      <div class="sec-h" data-acc>
+        <div class="sec-h-l">
+          <span class="chev"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></span>
+          <span class="ico cy"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2 6.5h12"/></svg></span>
+          <span class="sec-t">程序</span>
+          <span class="sec-n">30</span>
+        </div>
+        <div class="sec-a"><span class="tbtn v">+ 网址</span><span class="tbtn">+ 程序</span></div>
+      </div>
+      <div class="sec-b">
+        <div class="g3">
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#B392F8" stroke-width="1.6"><circle cx="6.8" cy="6.8" r="2.1"/><circle cx="13.2" cy="6.8" r="2.1"/><circle cx="6.8" cy="13.2" r="2.1"/><circle cx="13.2" cy="13.2" r="2.1"/></svg>
+            </div>
+            <div class="nm">ComfyUI</div>
+          </div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#56CCF2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 5.8 9.6 10l-4.4 4.2"/><path d="M11.4 14.2h3.4"/></svg>
+            </div>
+            <div class="nm">Warp</div>
+          </div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#CBD5E3" stroke-width="1.5"><circle cx="10" cy="10" r="6.2"/><path d="M10 3.8v6.4l3.8 2.4" stroke-linecap="round"/></svg>
+              <span class="kind-glyph web" title="网页书签"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 7 7 3M4 3h3v3"/></svg></span>
+            </div>
+            <div class="nm">GitHub</div>
+          </div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#3ED69A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.2c2.4 1.9 3.4 4.1 3.4 6.4 0 1.9-.7 3.3-1.4 4.4M10 16.8v-5.6"/></svg>
+            </div>
+            <div class="nm">MongoDB</div>
+          </div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#F0B44A" stroke-width="1.6" stroke-linejoin="round"><path d="M5.8 14a2.8 2.8 0 0 1 .4-5.6 3.9 3.9 0 0 1 7.5-.5 2.5 2.5 0 0 1 .3 5z"/></svg>
+              <span class="kind-glyph web" title="网页书签"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 7 7 3M4 3h3v3"/></svg></span>
+            </div>
+            <div class="nm">宝贝云</div>
+          </div>
+          <div class="slot"><span class="slot-dot"></span></div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#F26B6B" stroke-width="1.6" stroke-linejoin="round"><path d="M3.6 5.4c2-.9 4.4-.9 6.4 0 2-.9 4.4-.9 6.4 0v9.2c-2-.9-4.4-.9-6.4 0-2-.9-4.4-.9-6.4 0z"/><path d="M10 5.4v9.2"/></svg>
+            </div>
+            <div class="nm">番茄小说</div>
+          </div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#8CE0FA" stroke-width="1.6" stroke-linejoin="round"><rect x="3.8" y="4.5" width="5" height="11" rx="1"/><rect x="11.2" y="4.5" width="4.8" height="6.8" rx="1"/></svg>
+            </div>
+            <div class="nm">Readest</div>
+          </div>
+          <div class="app">
+            <div class="plate">
+              <svg viewBox="0 0 20 20" fill="none" stroke="#B392F8" stroke-width="1.6" stroke-linejoin="round"><path d="M10.6 3.2 5.4 11h4l-.8 5.8 6-8.4h-4.4z"/></svg>
+              <span class="kind-glyph web" title="网页书签"><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 7 7 3M4 3h3v3"/></svg></span>
+            </div>
+            <div class="nm">火山引擎</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-h" data-acc>
+        <div class="sec-h-l">
+          <span class="chev"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></span>
+          <span class="ico am"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 5.2c0-.7.5-1.2 1.2-1.2h2.6l1.2 1.4h5.8c.7 0 1.2.5 1.2 1.2v5.2c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2z"/></svg></span>
+          <span class="sec-t">文件夹</span>
+          <span class="sec-n">2</span>
+        </div>
+        <div class="sec-a"><span class="tbtn">+ 添加</span></div>
+      </div>
+      <div class="sec-b">
+        <div class="g3">
+          <div class="app">
+            <div class="plate"><svg viewBox="0 0 20 20" fill="none" stroke="#F0B44A" stroke-width="1.6" stroke-linejoin="round"><path d="M2.8 6.4c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h7.3c.7 0 1.2.5 1.2 1.2v6.3c0 .7-.5 1.2-1.2 1.2H4c-.7 0-1.2-.5-1.2-1.2z"/></svg></div>
+            <div class="nm">Yunuo</div>
+          </div>
+          <div class="app">
+            <div class="plate"><svg viewBox="0 0 20 20" fill="none" stroke="#F0B44A" stroke-width="1.6" stroke-linejoin="round"><path d="M2.8 6.4c0-.7.5-1.2 1.2-1.2h3.4l1.3 1.5h7.3c.7 0 1.2.5 1.2 1.2v6.3c0 .7-.5 1.2-1.2 1.2H4c-.7 0-1.2-.5-1.2-1.2z"/></svg></div>
+            <div class="nm">07_赚钱</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sec grow">
+      <div class="sec-h" data-acc>
+        <div class="sec-h-l">
+          <span class="chev"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></span>
+          <span class="ico mi"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.6 2.6h5.2L12.4 6v7.4H3.6z"/><path d="M8.8 2.6V6h3.6"/></svg></span>
+          <span class="sec-t">文件和文档</span>
+          <span class="sec-n">0</span>
+        </div>
+        <div class="sec-a"><span class="tbtn">+ 添加</span></div>
+      </div>
+      <div class="empty-wrap">
+        <div class="empty">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V4.5M6.8 7.5 10 4.2l3.2 3.3"/><path d="M4 13.5v1.6c0 .8.6 1.4 1.4 1.4h9.2c.8 0 1.4-.6 1.4-1.4v-1.6"/></svg>
+          <span>拖拽文件或快捷方式至此</span>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- 拖拽幽灵卡 -->
+  <div class="ghost">
+    <div class="plate"><svg viewBox="0 0 20 20" fill="none" stroke="#56CCF2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5.2 5.8 9.6 10l-4.4 4.2"/><path d="M11.4 14.2h3.4"/></svg></div>
+    <div class="nm">Warp</div>
+    <svg class="ghost-cursor" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2.2v10.6l3-2.9 1.9 3.8 1.5-.7-1.9-3.8 4.1-.3z"/></svg>
+  </div>
+
+  <!-- ══════════ 2. STRETCHLY 专注计时 ══════════ -->
+  <section class="w st" id="stWidget" aria-label="专注计时器">
+    <div class="st-b">
+      <div class="st-r">
+        <div class="st-l">
+          <i class="dot"></i>
+          <span class="st-s" id="stState">专注中</span>
+          <span class="mini"><i class="on"></i><i class="on"></i><i class="cur"></i><i></i></span>
+        </div>
+        <div class="st-c">
+          <span class="st-t" id="stClock">15:42</span>
+          <span class="st-btn" id="stPauseBtn">暂停</span>
+          <span class="st-btn" id="stRestBtn">休息</span>
+        </div>
+      </div>
+      <div class="bar"><i id="stBar"></i></div>
+      <div class="st-f">
+        <span>微休 4 · 长休 1 · 跳过 3</span>
+        <span>专注 363 分钟</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 3. STICKY 便签（外置索引耳签） ══════════ -->
+  <div class="widget-with-ears sk-wrap" aria-label="桌面便签">
+    <div class="ear-rail" id="stickyRail">
+      <div class="ear on" data-note="0"><i class="ear-dot" style="background:#F4ECD8"></i><span class="lb">周计划</span></div>
+      <div class="ear" data-note="1"><i class="ear-dot" style="background:#3ED69A"></i><span class="lb">备忘</span></div>
+      <div class="ear" data-note="2"><i class="ear-dot" style="background:#B392F8"></i><span class="lb">灵感</span></div>
+      <div class="ear-add" title="新建便签"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 2.6v6.8M2.6 6h6.8"/></svg></div>
+    </div>
+
+    <section class="w widget-body">
+      <div class="paper" id="stickyPaper">
+        <div class="ph">
+          <div class="ph-l">
+            <span class="pt" id="stickyTitle">周计划</span>
+            <span class="pt-idx" id="stickyIdx">1/3</span>
+          </div>
+          <div class="pa">
+            <span class="pb" id="paperPalBtn" title="切换和纸色">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.4"/><circle cx="6.2" cy="6.2" r="1" fill="currentColor" stroke="none"/><circle cx="9.8" cy="6.2" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="9.8" r="1" fill="currentColor" stroke="none"/></svg>
+            </span>
+            <span class="pb" title="删除便签">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M3.6 5h8.8M6.4 5V3.6h3.2V5M4.8 5l.5 7.4h5.4l.5-7.4"/></svg>
+            </span>
+          </div>
+        </div>
+
+        <div class="paper-pop" id="paperPop"></div>
+
+        <div class="pc" id="stickyBody">
+          <div class="d">11/30 — 12/06</div>
+          <div class="sp"></div>
+          <div class="ln"><b>周一</b><span>图标缓存改 LRU</span></div>
+          <div class="ln"><b>周三</b><span>便签和纸调色板评审</span></div>
+          <div class="ln"><b>周五</b><span>Release 内存基线对比</span></div>
+          <div class="sp"></div>
+          <div class="q">别忘了 Win+D 那套也要回归一遍 —— 上次就是这里炸的。</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ══════════ 4. TODO 待办事项（外置索引耳签） ══════════ -->
+  <div class="widget-with-ears td-wrap" aria-label="待办事项">
+    <div class="ear-rail" id="todoRail">
+      <div class="ear" data-tag="all"><span class="lb">全部</span></div>
+      <div class="ear on" data-tag="refactor"><i class="ear-dot" style="background:#B392F8"></i><span class="lb">重构</span></div>
+      <div class="ear" data-tag="magazine"><i class="ear-dot" style="background:#F26B6B"></i><span class="lb">杂志</span></div>
+      <div class="ear" data-tag="quiet"><i class="ear-dot" style="background:#3ED69A"></i><span class="lb">静枝</span></div>
+      <div class="ear" data-tag="ra"><i class="ear-dot" style="background:#56CCF2"></i><span class="lb">RA-A</span></div>
+      <div class="ear-add" title="新建分组"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 2.6v6.8M2.6 6h6.8"/></svg></div>
+    </div>
+
+    <section class="w widget-body">
+      <div class="panel">
+        <div class="ph2">
+          <div class="pht"><span class="n" id="todoTitle">重构</span><span class="c" id="todoCount">4 项</span></div>
+          <div class="pha">
+            <span class="pha-btn" title="排序筛选"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.4 4.4h11.2M4.4 8h7.2M6.6 11.6h2.8"/></svg></span>
+            <span class="pha-btn" title="清除已完成"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3.6 5h8.8M6.4 5V3.6h3.2V5M4.8 5l.5 7.4h5.4l.5-7.4"/></svg></span>
+          </div>
+        </div>
+
+        <div class="inp">
+          <span class="pl"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 2.5v7M2.5 6h7"/></svg></span>
+          <span class="ph3">添加待办，回车创建…</span>
+        </div>
+
+        <div class="list" id="todoList"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 标注锚点 -->
+  <div class="pin" style="left:278px;top:14px">01</div>
+  <div class="pin" style="left:20px;top:318px">02</div>
+  <div class="pin" style="left:274px;top:108px">03</div>
+  <div class="pin" style="left:434px;top:292px">04</div>
+  <div class="pin" style="left:792px;top:98px">05</div>
+  <div class="pin" style="left:286px;top:240px">06</div>
+
+</div>
+</main>
+
+<!-- ══════════ 任务栏 ══════════ -->
+<footer class="taskbar">
+  <span class="tb-i"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="6.2" height="6.2" rx="1.2"/><rect x="11.3" y="2.5" width="6.2" height="6.2" rx="1.2"/><rect x="2.5" y="11.3" width="6.2" height="6.2" rx="1.2"/><rect x="11.3" y="11.3" width="6.2" height="6.2" rx="1.2"/></svg></span>
+  <span class="tb-i"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2 2.4 2 11.6 0 14M10 3c-2 2.4-2 11.6 0 14"/></svg></span>
+  <span class="tb-i on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2.5" y="4" width="15" height="11" rx="1.6"/><path d="M2.5 8.4h15"/></svg></span>
+  <span class="tb-i"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M4.5 3.5h7l4 4v9h-11z"/><path d="M11.2 3.5v4.2h4"/></svg></span>
+  <span class="tb-i"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="3"/><path d="M10 2.4v2.2M10 15.4v2.2M2.4 10h2.2M15.4 10h2.2M4.6 4.6l1.6 1.6M13.8 13.8l1.6 1.6M15.4 4.6l-1.6 1.6M6.2 13.8l-1.6 1.6"/></svg></span>
+  <div class="tb-c">15:28<span>2026/12/7</span></div>
+</footer>
+
+<div class="mark"><b>Abyss Glass 2.2</b> · Crystalline Obsidian<br>widget-rs / GPUI DirectComposition</div>
+
+<!-- 左下角交互工具栏 -->
+<div class="tools">
+  <div class="tool-pill">
+    <button class="toggle active" data-bg-btn="sky">晴空</button>
+    <button class="toggle" data-bg-btn="dawn">晨雾</button>
+    <button class="toggle" data-bg-btn="midnight">深海</button>
+    <button class="toggle" data-bg-btn="sand">暖沙</button>
+  </div>
+  <div class="tool-pill">
+    <button class="toggle" id="p">色卡与规范</button>
+    <button class="toggle" id="t">设计标注</button>
+  </div>
+</div>
+
+<!-- ══════════ 标注面板 ══════════ -->
+<aside class="notes" aria-label="设计标注">
+  <h4>Abyss Glass 2.2 · 敬业签式外置耳签与晶莹光学</h4>
+  <div class="n"><b>01</b><span><em>晶莹透明主壳：</em>66% 曜石透光玻璃（0x070D18A8）+ 20% 顶面折射高光，云影清晰自然穿透。</span></div>
+  <div class="n"><b>02</b><span><em>22% 轻压暗深井：</em>与主壳叠加后净透光达 26.5%，无框分层既保留秩序又绝不发死黑。</span></div>
+  <div class="n"><b>03</b><span><em>去遮挡图标底座：</em>36×36 玻璃底座 + 极简外链矢量角标，彻底解决文字被遮挡问题。</span></div>
+  <div class="n"><b>04</b><span><em>微透档案和纸：</em>94% 实体和纸嵌入透明晶框之内，页码并入纸顶栏，8 套对比度全数 ≥ 5.2:1。</span></div>
+  <div class="n"><b>05</b><span><em>外置物理索引耳签：</em>激活耳向左外凸 6px（晶蓝渐变），休眠耳内缩嵌合壁纸 + 左上 5px 语义圆点。</span></div>
+  <div class="n"><b>06</b><span><em>实时透明交互：</em>支持外置耳签切换、色卡透明度滑块微调、和纸即时换色与待办勾选。</span></div>
+</aside>
+
+<!-- ══════════ 博物馆级色卡抽屉 ══════════ -->
+<section class="sheet" id="sheet" aria-label="Abyss Glass 2.2 色卡与规范">
+  <div class="sh-top">
+    <div class="sh-ttl">ABYSS GLASS <b>2.2</b> · CRYSTALLINE OBSIDIAN</div>
+    <div class="sh-sub">点击色片复制对应 Token，点击和纸可实时换色，拖动滑块预览不同玻璃透光度</div>
+    <div class="sh-actions">
+      <label class="alpha-ctrl" title="实时预览主壳不透明度">
+        <span>壳透明度</span>
+        <input type="range" id="alphaRange" min="50" max="85" value="66">
+        <code id="alphaVal">66%</code>
+      </label>
+      <div class="fmt-switch" id="fmtSwitch">
+        <button class="fmt-btn active" data-fmt="css">CSS</button>
+        <button class="fmt-btn" data-fmt="gpui">GPUI Rust</button>
+      </div>
+      <button class="sh-x" id="px">收起</button>
+    </div>
+  </div>
+
+  <div class="sh-body">
+    <!-- 列1：表面与光学 -->
+    <div class="grp">
+      <div class="grp-t">表面与光学 SURFACE<span>4 TOKEN</span></div>
+      <div class="chips-grid" id="surfChips"></div>
+    </div>
+
+    <!-- 列2：冰川主色与珠宝语义 -->
+    <div class="grp">
+      <div class="grp-t">主色与语义 ACCENT & STATUS<span>6 TOKEN</span></div>
+      <div class="chips-grid" id="accChips"></div>
+    </div>
+
+    <!-- 列3：文字阶梯与 WCAG 对比度 -->
+    <div class="grp">
+      <div class="grp-t">文字阶梯 INK & WCAG<span>AA ≥ 4.5:1</span></div>
+      <div class="tl">
+        <div class="tl-r"><span style="color:#F5F8FC;font-weight:700">主标题 12-15px</span><code>#F5F8FC · 100%</code></div>
+        <div class="tl-r"><span style="color:#DDE6F2">正文名称 11-13px</span><code>#DDE6F2 · 100%</code></div>
+        <div class="tl-r"><span style="color:rgba(226,236,248,0.80)">计数时间 11px</span><code>E2ECF8 · 80%</code></div>
+        <div class="tl-r"><span style="color:rgba(226,236,248,0.72)">占位与空态 11px</span><code>E2ECF8 · 72%</code></div>
+      </div>
+    </div>
+
+    <!-- 列4：8色档案和纸 -->
+    <div class="grp">
+      <div class="grp-t">档案和纸 PAPER<span>点击实时切换</span></div>
+      <div class="pw-grid" id="paperGrid"></div>
+    </div>
+
+    <!-- 列5：同心圆角与光学铁律 -->
+    <div class="grp">
+      <div class="grp-t">同心几何与红线 RULES<span>16 / 10 / 7 / 5</span></div>
+      <div class="geom">
+        <div class="geom-nest"><span><span></span></span></div>
+        <div class="geom-txt"><b>R_in = R_out - Pad</b><br>外壳 16px - 内距 6px = 深井 10px</div>
+      </div>
+      <div class="ru">
+        <div><em>净透光 26.5%：</em>主壳 66% 叠深井 22%，透云不浑浊</div>
+        <div><em>外置耳签：</em>激活左凸 6px 晶蓝耳，休眠内缩透壁纸</div>
+        <div><em>零模糊真透明：</em>纯 alpha 直通，绝不偏灰发糊</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sh-foot">
+    <div><b>GPUI 落地性</b>全部效果仅使用 `rgba`、`linear_gradient`、`BoxShadow` 与 `IconName`</div>
+    <div><b>语义色红线</b>仅用于 5-8px 状态点、进度条、矢量图标，严禁大面积铺底</div>
+    <div class="r">Crystalline Obsidian · v2.2</div>
+  </div>
+</section>
+
+<div class="toast" id="toast">已复制</div>
+
+<script>
+// ═══ 数据定义 ═══
+const PAPERS = [
+  { id:'01', name:'和纸', bg:'rgba(244,236,216,0.94)', head:'rgba(234,224,197,0.95)', bd:'#DDD0AE', ink1:'#241F16', ink2:'#5F533E' },
+  { id:'02', name:'青瓷', bg:'rgba(229,239,231,0.94)', head:'rgba(216,231,220,0.95)', bd:'#C5DACB', ink1:'#19281E', ink2:'#46614F' },
+  { id:'03', name:'樱雾', bg:'rgba(245,231,230,0.94)', head:'rgba(236,217,216,0.95)', bd:'#DFC6C5', ink1:'#2D1B1C', ink2:'#6B4C4E' },
+  { id:'04', name:'藤紫', bg:'rgba(236,230,246,0.94)', head:'rgba(224,216,238,0.95)', bd:'#CFC4E3', ink1:'#231C30', ink2:'#584C6E' },
+  { id:'05', name:'晴空', bg:'rgba(227,238,246,0.94)', head:'rgba(213,228,239,0.95)', bd:'#C0D5E4', ink1:'#182633', ink2:'#465E73' },
+  { id:'06', name:'亚麻', bg:'rgba(239,233,224,0.94)', head:'rgba(228,221,209,0.95)', bd:'#D4CBBF', ink1:'#28231C', ink2:'#61574B' },
+  { id:'07', name:'松烟', bg:'rgba(28,34,48,0.88)', head:'rgba(22,27,38,0.90)', bd:'#2B3345', ink1:'#EDF2F8', ink2:'#94A3B8' },
+  { id:'08', name:'墨蓝', bg:'rgba(18,26,43,0.88)', head:'rgba(13,20,34,0.90)', bd:'#222E46', ink1:'#EDF2F8', ink2:'#8FA3BE' }
+];
+
+const SURFACES = [
+  { name:'shell 外壳', short:'070D18 · 66%', css:'rgba(7,13,24,0.66)', gpui:'rgba(0x070D18A8)', base:'on-wall' },
+  { name:'well 深井', short:'040912 · 22%', css:'rgba(4,9,18,0.22)', gpui:'rgba(0x04091238)', base:'on-shell' },
+  { name:'rim 边缘', short:'A8DCFF · 22%', css:'rgba(168,220,255,0.22)', gpui:'rgba(0xA8DCFF38)', base:'on-shell' },
+  { name:'hover 悬停', short:'FFFFFF · 10%', css:'rgba(255,255,255,0.10)', gpui:'rgba(0xFFFFFF1A)', base:'on-shell' }
+];
+
+const ACCENTS = [
+  { name:'冰川青', css:'#56CCF2', gpui:'rgb(0x56CCF2)' },
+  { name:'霜青字', css:'#8CE0FA', gpui:'rgb(0x8CE0FA)' },
+  { name:'翡翠绿', css:'#3ED69A', gpui:'rgb(0x3ED69A)' },
+  { name:'柔铜金', css:'#F0B44A', gpui:'rgb(0xF0B44A)' },
+  { name:'珊瑚红', css:'#F26B6B', gpui:'rgb(0xF26B6B)' },
+  { name:'鸢尾紫', css:'#B392F8', gpui:'rgb(0xB392F8)' }
+];
+
+const NOTES = [
+  {
+    title:'周计划',
+    date:'11/30 — 12/06',
+    lines:[
+      ['周一','图标缓存改 LRU'],
+      ['周三','便签和纸调色板评审'],
+      ['周五','Release 内存基线对比']
+    ],
+    quote:'别忘了 Win+D 那套也要回归一遍 —— 上次就是这里炸的。'
+  },
+  {
+    title:'备忘',
+    date:'产品与工程约束',
+    lines:[
+      ['门禁','单文件限制 <= 400 行'],
+      ['图标','UI 严格使用 IconName'],
+      ['窗口','取消置顶用 HWND_NOTOPMOST']
+    ],
+    quote:'修改 window/platform 后必须跑通 Win+D 不变量单元测试。'
+  },
+  {
+    title:'灵感',
+    date:'Obsidian Optics 2.0',
+    lines:[
+      ['光学','只亮顶边 15% 模拟玻璃折射'],
+      ['留白','静止态去框，悬停再浮起'],
+      ['对比','所有辅助说明保证 AA 达标']
+    ],
+    quote:'桌面控制台要融入壁纸之中，而不是贴在上面的网页卡片。'
+  }
+];
+
+const TODOS = [
+  { id:1, tag:'refactor', tagColor:'#B392F8', text:'统一外壳 16px 光学边缘', time:'今天', done:false, hov:false },
+  { id:2, tag:'refactor', tagColor:'#B392F8', text:'补齐和纸 WCAG AA 对比度', time:'12.07', done:false, hov:true },
+  { id:3, tag:'refactor', tagColor:'#B392F8', text:'运行 harness_check.ps1 -Fast', time:'—', done:false, hov:false },
+  { id:4, tag:'refactor', tagColor:'#B392F8', text:'21:00 前整理评审反馈清单', time:'21:00', done:false, hov:false },
+  { id:5, tag:'magazine', tagColor:'#F26B6B', text:'审阅桌面排版专题第 4 稿', time:'明天', done:false, hov:false },
+  { id:6, tag:'quiet', tagColor:'#3ED69A', text:'补充桌面快捷方式零遮挡矢量角标', time:'周三', done:false, hov:false },
+  { id:7, tag:'ra', tagColor:'#56CCF2', text:'验证 DirectComposition 透明通道', time:'周五', done:false, hov:false },
+  { id:8, tag:'refactor', tagColor:'#B392F8', text:'图标缓存改 LRU 淘汰策略', time:'12.06', done:true, hov:false },
+  { id:9, tag:'refactor', tagColor:'#B392F8', text:'Win+D 显示桌面回归测试', time:'12.05', done:true, hov:false }
+];
+
+const TAG_NAMES = { all:'全部', refactor:'重构', magazine:'杂志', quiet:'静枝', ra:'RA-A' };
+
+let currentFmt = 'css';
+let currentPaperIdx = 0;
+let currentTodoTag = 'refactor';
+
+// ═══ Toast 提示 ═══
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(msg){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1500);
+}
+function copyValue(val){
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(val).catch(()=>{});
+  }
+  showToast('已复制 ' + val);
+}
+
+// ═══ Fences 手风琴交互 ═══
+document.querySelectorAll('[data-acc]').forEach(head => {
+  head.addEventListener('click', e => {
+    if (e.target.closest('.sec-a')) return;
+    head.closest('.sec').classList.toggle('collapsed');
+  });
+});
+
+// ═══ Stretchly 暂停/休息切换 ═══
+const stWidget = document.getElementById('stWidget');
+const stState = document.getElementById('stState');
+const stPauseBtn = document.getElementById('stPauseBtn');
+const stRestBtn = document.getElementById('stRestBtn');
+let isPaused = false;
+stPauseBtn.addEventListener('click', () => {
+  isPaused = !isPaused;
+  stWidget.classList.toggle('paused', isPaused);
+  stState.textContent = isPaused ? '已暂停' : '专注中';
+  stPauseBtn.textContent = isPaused ? '继续' : '暂停';
+});
+stRestBtn.addEventListener('click', () => {
+  showToast('已触发微休提醒预览');
+});
+
+// ═══ Sticky 便签与 8 色和纸联动 ═══
+function applyPaper(idx){
+  currentPaperIdx = idx;
+  const p = PAPERS[idx];
+  const root = document.documentElement.style;
+  root.setProperty('--paper-bg', p.bg);
+  root.setProperty('--paper-head', p.head);
+  root.setProperty('--paper-bd', p.bd);
+  root.setProperty('--paper-ink1', p.ink1);
+  root.setProperty('--paper-ink2', p.ink2);
+  document.querySelectorAll('.pp-dot').forEach((d,i)=>d.classList.toggle('active', i===idx));
+  document.querySelectorAll('.pw-card').forEach((c,i)=>c.classList.toggle('active', i===idx));
+}
+
+const paperPop = document.getElementById('paperPop');
+PAPERS.forEach((p, idx) => {
+  const dot = document.createElement('div');
+  dot.className = 'pp-dot' + (idx === 0 ? ' active' : '');
+  dot.style.background = p.bg;
+  dot.title = `${p.id} ${p.name}`;
+  dot.addEventListener('click', () => {
+    applyPaper(idx);
+    paperPop.classList.remove('open');
+  });
+  paperPop.appendChild(dot);
+});
+document.getElementById('paperPalBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  paperPop.classList.toggle('open');
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('#paperPop') && !e.target.closest('#paperPalBtn')) {
+    paperPop.classList.remove('open');
+  }
+});
+
+document.querySelectorAll('#stickyRail .ear').forEach(tab => {
+  tab.addEventListener('click', () => {
+    const idx = Number(tab.dataset.note);
+    document.querySelectorAll('#stickyRail .ear').forEach(t => t.classList.remove('on'));
+    tab.classList.add('on');
+    const n = NOTES[idx];
+    document.getElementById('stickyTitle').textContent = n.title;
+    document.getElementById('stickyIdx').textContent = `${idx+1}/${NOTES.length}`;
+    document.getElementById('stickyBody').innerHTML = `
+      <div class="d">${n.date}</div>
+      <div class="sp"></div>
+      ${n.lines.map(([k,v]) => `<div class="ln"><b>${k}</b><span>${v}</span></div>`).join('')}
+      <div class="sp"></div>
+      <div class="q">${n.quote}</div>
+    `;
+  });
+});
+
+// ═══ Todo 列表渲染与勾选交互 ═══
+function renderTodos(){
+  const listEl = document.getElementById('todoList');
+  const filtered = currentTodoTag === 'all' ? TODOS : TODOS.filter(t => t.tag === currentTodoTag);
+  const active = filtered.filter(t => !t.done);
+  const done = filtered.filter(t => t.done);
+
+  document.getElementById('todoTitle').textContent = TAG_NAMES[currentTodoTag];
+  document.getElementById('todoCount').textContent = `${active.length} 项`;
+
+  const rowHtml = item => `
+    <div class="row${item.done ? ' done' : ''}${item.hov && !item.done ? ' hov' : ''}" data-id="${item.id}">
+      <span class="hnd"><i></i><i></i><i></i></span>
+      <i class="rb" style="background:${item.tagColor}"></i>
+      <span class="rc"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 6.4 5 8.8l4.4-5"/></svg></span>
+      <span class="tx">${item.text}</span>
+      <span class="tm">${item.time}</span>
+    </div>`;
+
+  let html = active.slice(0, 4).map(rowHtml).join('');
+  if (done.length > 0) {
+    html += `
+      <div class="dvh">
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+        已完成 ${done.length}
+      </div>`;
+    html += done.slice(0, 2).map(rowHtml).join('');
+  }
+  listEl.innerHTML = html;
+
+  listEl.querySelectorAll('.row').forEach(row => {
+    row.addEventListener('click', () => {
+      const id = Number(row.dataset.id);
+      const item = TODOS.find(x => x.id === id);
+      if (item) {
+        item.done = !item.done;
+        item.hov = false;
+        renderTodos();
+      }
+    });
+  });
+}
+
+document.querySelectorAll('#todoRail .ear').forEach(tab => {
+  tab.addEventListener('click', () => {
+    currentTodoTag = tab.dataset.tag;
+    document.querySelectorAll('#todoRail .ear').forEach(t => t.classList.remove('on'));
+    tab.classList.add('on');
+    renderTodos();
+  });
+});
+renderTodos();
+
+// ═══ 色卡抽屉动态渲染与格式切换 ═══
+function renderPaletteTokens(){
+  const surfEl = document.getElementById('surfChips');
+  surfEl.innerHTML = SURFACES.map(s => {
+    const label = currentFmt === 'css' ? s.short : s.gpui;
+    const copyVal = currentFmt === 'css' ? s.css : s.gpui;
+    return `
+      <div class="sw" data-copy="${copyVal}">
+        <span class="sw-box ${s.base}"><i style="background:${s.css}"></i></span>
+        <div class="sw-meta"><b>${s.name}</b><code>${label}</code></div>
+      </div>`;
+  }).join('');
+
+  const accEl = document.getElementById('accChips');
+  accEl.innerHTML = ACCENTS.map(a => {
+    const val = currentFmt === 'css' ? a.css : a.gpui;
+    return `
+      <div class="sw" data-copy="${val}">
+        <span class="sw-box"><i style="background:${a.css}"></i></span>
+        <div class="sw-meta"><b>${a.name}</b><code>${val}</code></div>
+      </div>`;
+  }).join('');
+
+  document.querySelectorAll('.sw').forEach(el => {
+    el.addEventListener('click', () => copyValue(el.dataset.copy));
+  });
+}
+
+const paperGridEl = document.getElementById('paperGrid');
+paperGridEl.innerHTML = PAPERS.map((p, idx) => `
+  <div class="pw-card${idx === 0 ? ' active' : ''}" data-pidx="${idx}" title="切换便签为 ${p.name} (${p.bg})">
+    <div class="pw-chip" style="background:${p.bg};color:${p.ink1}">${p.id}</div>
+    <span class="pw-lbl">${p.name}</span>
+  </div>
+`).join('');
+paperGridEl.querySelectorAll('.pw-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const idx = Number(card.dataset.pidx);
+    applyPaper(idx);
+    showToast(`便签已切换为「${PAPERS[idx].name}」 ${PAPERS[idx].bg}`);
+  });
+});
+
+document.querySelectorAll('#fmtSwitch .fmt-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentFmt = btn.dataset.fmt;
+    document.querySelectorAll('#fmtSwitch .fmt-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderPaletteTokens();
+  });
+});
+renderPaletteTokens();
+
+// ═══ 壁纸、透光度滑块、色卡与标注切换 ═══
+const alphaRange = document.getElementById('alphaRange');
+const alphaVal = document.getElementById('alphaVal');
+alphaRange.addEventListener('input', () => {
+  const pct = Number(alphaRange.value);
+  alphaVal.textContent = pct + '%';
+  document.documentElement.style.setProperty('--shell-alpha', (pct / 100).toFixed(2));
+});
+
+function setBg(bg){
+  if (!['sky','dawn','midnight','sand'].includes(bg)) return;
+  document.body.dataset.bg = bg;
+  document.querySelectorAll('[data-bg-btn]').forEach(b => b.classList.toggle('active', b.dataset.bgBtn === bg));
+}
+document.querySelectorAll('[data-bg-btn]').forEach(btn => {
+  btn.addEventListener('click', () => setBg(btn.dataset.bgBtn));
+});
+
+const btnNotes = document.getElementById('t');
+const btnPal = document.getElementById('p');
+function setView(mode){
+  document.body.classList.toggle('pal', mode === 'palette');
+  document.body.classList.toggle('ann', mode === 'notes');
+  btnPal.textContent = mode === 'palette' ? '收起色卡' : '色卡与规范';
+  btnNotes.textContent = mode === 'notes' ? '关闭标注' : '设计标注';
+}
+btnPal.addEventListener('click', () => setView(document.body.classList.contains('pal') ? 'none' : 'palette'));
+btnNotes.addEventListener('click', () => setView(document.body.classList.contains('ann') ? 'none' : 'notes'));
+document.getElementById('px').addEventListener('click', () => setView('none'));
+
+// 支持 URL 查询参数控制初始状态与同步按钮高亮
+setBg(document.body.dataset.bg || 'sky');
+const qs = new URLSearchParams(location.search);
+if (qs.get('bg')) setBg(qs.get('bg'));
+if (qs.get('view') === 'palette') setView('palette');
+if (qs.get('view') === 'notes') setView('notes');
+</script>
+</body>
+</html>

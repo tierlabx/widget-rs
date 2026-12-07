@@ -239,7 +239,6 @@ impl Render for TodoWidget {
             .items_stretch()
             .size_full()
             .min_h_0()
-            .gap(px(2.0))
             .overflow_hidden()
             // ── 左侧：吸附 Tab 侧边栏 ──────────────────────────────
             .child(render_sidebar(

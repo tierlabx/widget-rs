@@ -13,8 +13,10 @@ pub fn init_shell(cx: &mut App) -> Result<Rc<gpui_shell::ShellRuntime>> {
     // 1. 初始化 gpui-shell 基础样式与类型反射系统
     gpui_shell::init(cx);
 
-    // 2. 授权网络访问白名单（和风天气、IP自动定位、开放天气等接口域名）
+    // 2. 授权网络访问白名单（高德天气、和风天气、IP自动定位、开放天气等接口域名）
     let mut network_hosts = vec![
+        "www.amap.com".to_string(),
+        "whois.pconline.com.cn".to_string(),
         "devapi.qweather.com".to_string(),
         "api.qweather.com".to_string(),
         "geoapi.qweather.com".to_string(),

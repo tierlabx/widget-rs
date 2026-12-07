@@ -202,35 +202,6 @@ pub fn resolve_plugin_window_bounds(
         return default_res;
     }
 
-    // 固定尺寸小部件（如 stretchly）尺寸锁定
-    if plugin_id == "stretchly_widget" {
-        let (fixed_w, fixed_h) = (default.2, default.3);
-        if p.phys_w > 0 && p.phys_h > 0 {
-            if let Some(m) = find_best_monitor(&monitors, p.phys_x, p.phys_y, p.phys_w, p.phys_h) {
-                let scale = m.scale_factor;
-                let log_x = p.phys_x as f32 / scale;
-                let log_y = p.phys_y as f32 / scale;
-                let display_id =
-                    match_display_for_logical_bounds(cx, log_x, log_y, fixed_w, fixed_h);
-                return ResolvedPluginBounds {
-                    x: log_x,
-                    y: log_y,
-                    width: fixed_w,
-                    height: fixed_h,
-                    display_id,
-                };
-            }
-        }
-        let display_id = match_display_for_logical_bounds(cx, p.x, p.y, fixed_w, fixed_h);
-        return ResolvedPluginBounds {
-            x: p.x,
-            y: p.y,
-            width: fixed_w,
-            height: fixed_h,
-            display_id,
-        };
-    }
-
     // 优先使用物理像素坐标匹配目标显示器与计算逻辑坐标
     if p.phys_w > 0 && p.phys_h > 0 {
         if let Some(m) = find_best_monitor(&monitors, p.phys_x, p.phys_y, p.phys_w, p.phys_h) {
@@ -298,13 +269,7 @@ pub fn get_saved_physical_bounds(cx: &App, plugin_id: &str) -> Option<(i32, i32,
     let monitors = enumerate_monitors();
     let monitor = find_best_monitor(&monitors, p.phys_x, p.phys_y, p.phys_w, p.phys_h)?;
 
-    let (phys_w, phys_h) = if plugin_id == "stretchly_widget" {
-        let pw = (280.0 * monitor.scale_factor).round() as i32;
-        let ph = (78.0 * monitor.scale_factor).round() as i32;
-        (pw, ph)
-    } else {
-        (p.phys_w, p.phys_h)
-    };
+    let (phys_w, phys_h) = (p.phys_w, p.phys_h);
 
     let clamped = clamp_to_work_area(monitor, p.phys_x, p.phys_y, phys_w, phys_h);
     Some(clamped)

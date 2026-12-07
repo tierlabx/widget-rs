@@ -4,18 +4,42 @@
 .DESCRIPTION
     校验架构单向依赖、单文件 400 行限制、UI 禁 Emoji、Win+D 桌面常驻不变量、
     小组件容器包装、UI 页面滚动隔离、渲染期禁止改全局主题，以及可选的 Rust fmt/clippy/test 与内存基准。
+    采用非阻塞双流读取 + 周期心跳 + 进程退出 2 秒残余句柄超时保护，避免管道缓冲静默或子进程句柄泄漏挂死。
 #>
 param(
     [switch]$Fast,
-    [switch]$IncludeBench
+    [switch]$IncludeBench,
+    [int]$StageTimeoutSec = 600,
+    [switch]$VerboseCargo
 )
 
 $ErrorActionPreference = "Stop"
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 
 $script:TotalChecks = 0
 $script:FailedChecks = 0
+$script:OverallStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+
+function Write-GateLine {
+    param(
+        [string]$Text,
+        [ConsoleColor]$Color = [ConsoleColor]::Gray
+    )
+    if (-not [Console]::IsOutputRedirected) {
+        $prev = [Console]::ForegroundColor
+        try {
+            [Console]::ForegroundColor = $Color
+            [Console]::Out.WriteLine($Text)
+        } finally {
+            [Console]::ForegroundColor = $prev
+        }
+    } else {
+        [Console]::Out.WriteLine($Text)
+    }
+    [Console]::Out.Flush()
+}
 
 function Strip-RustLineComment([string]$Line) {
     # 仅剥离非 URL 的 // 行尾注释（避免误截断 https://）
@@ -27,18 +51,166 @@ function Report-Gate {
         [string]$GateId,
         [string]$Description,
         [string[]]$Violations,
-        [string]$FixHint
+        [string]$FixHint,
+        [string]$ElapsedText = ""
     )
     $script:TotalChecks++
+    $suffix = if ($ElapsedText) { " ($ElapsedText)" } else { "" }
     if ($null -eq $Violations -or $Violations.Count -eq 0) {
-        Write-Host ("[PASS] {0,-26} - {1}" -f $GateId, $Description) -ForegroundColor Green
+        Write-GateLine ("[PASS] {0,-26} - {1}{2}" -f $GateId, $Description, $suffix) ([ConsoleColor]::Green)
     } else {
         $script:FailedChecks++
-        Write-Host ("[FAIL] {0,-26} - {1} ({2} 处违规)" -f $GateId, $Description, $Violations.Count) -ForegroundColor Red
+        Write-GateLine ("[FAIL] {0,-26} - {1} ({2} 处违规){3}" -f $GateId, $Description, $Violations.Count, $suffix) ([ConsoleColor]::Red)
         foreach ($v in $Violations) {
-            Write-Host ("       {0}" -f $v) -ForegroundColor Yellow
+            Write-GateLine ("       {0}" -f $v) ([ConsoleColor]::Yellow)
         }
-        Write-Host ("       修复建议: {0}" -f $FixHint) -ForegroundColor Cyan
+        Write-GateLine ("       修复建议: {0}" -f $FixHint) ([ConsoleColor]::Cyan)
+    }
+}
+
+function Invoke-CargoStage {
+    param(
+        [string]$GateId,
+        [string]$Arguments,
+        [int]$TimeoutSec,
+        [switch]$VerboseOutput
+    )
+
+    $cargoExe = (Get-Command cargo -ErrorAction Stop).Source
+    Write-GateLine ("[RUN ] {0,-26} - cargo {1}" -f $GateId, $Arguments) ([ConsoleColor]::Cyan)
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $cargoExe
+    $psi.Arguments = $Arguments
+    $psi.WorkingDirectory = $repoRoot
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+
+    $allLines = New-Object System.Collections.Generic.List[string]
+    $stageSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $lastProgressSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $lastCompilePrintSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $timedOut = $false
+    $exitCode = -1
+
+    try {
+        [void]$proc.Start()
+
+        $outTask = $proc.StandardOutput.ReadLineAsync()
+        $errTask = $proc.StandardError.ReadLineAsync()
+        $outDone = $false
+        $errDone = $false
+        $drainSw = $null
+
+        $handleLine = {
+            param([string]$line)
+            $allLines.Add($line)
+            $trimmed = $line.Trim()
+            if (-not $trimmed) { return }
+
+            if ($VerboseOutput) {
+                Write-GateLine ("       {0}" -f $line) ([ConsoleColor]::DarkGray)
+                $lastProgressSw.Restart()
+                return
+            }
+
+            if ($trimmed -match '^(Running |test result:|Finished |FAILED\b|error\[|error:)') {
+                $col = if ($trimmed -match '^(FAILED\b|error\[|error:)') {
+                    [ConsoleColor]::Red
+                } elseif ($trimmed -match '^test result:.*ok') {
+                    [ConsoleColor]::DarkGreen
+                } else {
+                    [ConsoleColor]::DarkGray
+                }
+                Write-GateLine ("       {0}" -f $trimmed) $col
+                $lastProgressSw.Restart()
+            } elseif ($trimmed -match '^(Compiling |Checking )') {
+                if ($lastCompilePrintSw.Elapsed.TotalSeconds -ge 3.0) {
+                    Write-GateLine ("       {0}" -f $trimmed) ([ConsoleColor]::DarkGray)
+                    $lastCompilePrintSw.Restart()
+                    $lastProgressSw.Restart()
+                }
+            }
+        }
+
+        while (-not ($outDone -and $errDone)) {
+            $didRead = $false
+
+            if (-not $outDone -and $outTask.IsCompleted) {
+                $line = $outTask.GetAwaiter().GetResult()
+                if ($null -eq $line) {
+                    $outDone = $true
+                } else {
+                    & $handleLine $line
+                    $outTask = $proc.StandardOutput.ReadLineAsync()
+                }
+                $didRead = $true
+            }
+
+            if (-not $errDone -and $errTask.IsCompleted) {
+                $line = $errTask.GetAwaiter().GetResult()
+                if ($null -eq $line) {
+                    $errDone = $true
+                } else {
+                    & $handleLine $line
+                    $errTask = $proc.StandardError.ReadLineAsync()
+                }
+                $didRead = $true
+            }
+
+            if ($proc.HasExited) {
+                if ($null -eq $drainSw) {
+                    $drainSw = [System.Diagnostics.Stopwatch]::StartNew()
+                } elseif ($drainSw.ElapsedMilliseconds -ge 2000) {
+                    # 进程已退出且超出 2 秒排空窗口：防止子孙进程继承句柄拖死脚本
+                    break
+                }
+            } else {
+                if ($stageSw.Elapsed.TotalSeconds -ge $TimeoutSec) {
+                    $timedOut = $true
+                    try {
+                        & taskkill /PID $proc.Id /T /F 2>&1 | Out-Null
+                    } catch {}
+                    try {
+                        if (-not $proc.HasExited) { $proc.Kill() }
+                    } catch {}
+                    break
+                }
+
+                if ($lastProgressSw.Elapsed.TotalSeconds -ge 15.0) {
+                    Write-GateLine ("       ... {0} 运行中 (已耗时 {1:N1}s)" -f $GateId, $stageSw.Elapsed.TotalSeconds) ([ConsoleColor]::DarkCyan)
+                    $lastProgressSw.Restart()
+                }
+            }
+
+            if (-not $didRead) {
+                Start-Sleep -Milliseconds 80
+            }
+        }
+
+        if (-not $proc.HasExited) {
+            try { [void]$proc.WaitForExit(1000) } catch {}
+        }
+        $exitCode = if ($proc.HasExited) { $proc.ExitCode } else { -1 }
+    } finally {
+        try { $proc.StandardOutput.Close() } catch {}
+        try { $proc.StandardError.Close() } catch {}
+        try { $proc.Dispose() } catch {}
+        $stageSw.Stop()
+    }
+
+    return [pscustomobject]@{
+        ExitCode    = $exitCode
+        TimedOut    = $timedOut
+        ElapsedSec  = $stageSw.Elapsed.TotalSeconds
+        Lines       = $allLines.ToArray()
     }
 }
 
@@ -224,61 +396,71 @@ try {
 
     # 9. Rust 工具链与测试门禁（非 -Fast 模式）
     if (-not $Fast) {
-        $prevEap = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        try {
-            $fmtViolations = @()
-            cargo fmt --all -- --check 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                $fmtViolations += "存在未格式化代码，请执行 cargo fmt --all"
-            }
-            Report-Gate -GateId "cargo-fmt" `
-                -Description "cargo fmt --all -- --check 格式一致性" `
-                -Violations $fmtViolations `
-                -FixHint "请运行 cargo fmt --all。"
-
-            $clippyViolations = @()
-            $clippyOut = cargo clippy --workspace --all-targets -- -D warnings 2>&1 | ForEach-Object { $_.ToString() }
-            if ($LASTEXITCODE -ne 0) {
-                $clippyLines = $clippyOut | Where-Object { $_ -match 'error|warning:' } | Select-Object -First 15
-                $clippyViolations += if ($clippyLines) { $clippyLines } else { @("cargo clippy 退出码 $LASTEXITCODE") }
-            }
-            Report-Gate -GateId "cargo-clippy" `
-                -Description "cargo clippy --workspace --all-targets -- -D warnings 零警告" `
-                -Violations $clippyViolations `
-                -FixHint "请修复上方 clippy 报错/警告后重新检查。"
-
-            $testViolations = @()
-            $testOut = cargo test --workspace -j 2 2>&1 | ForEach-Object { $_.ToString() }
-            if ($LASTEXITCODE -ne 0) {
-                $failLines = $testOut | Where-Object { $_ -match 'FAILED|error\[' } | Select-Object -First 15
-                $testViolations += if ($failLines) { $failLines } else { @("cargo test 退出码 $LASTEXITCODE") }
-            }
-            Report-Gate -GateId "cargo-test" `
-                -Description "cargo test --workspace -j 2 全量单元/不变量测试通过" `
-                -Violations $testViolations `
-                -FixHint "请检查失败用例，特别是 crates/app/src/window/platform/tests.rs。"
-        } finally {
-            $ErrorActionPreference = $prevEap
+        $fmtRes = Invoke-CargoStage -GateId "cargo-fmt" -Arguments "fmt --all -- --check" -TimeoutSec $StageTimeoutSec -VerboseOutput:$VerboseCargo
+        $fmtViolations = @()
+        if ($fmtRes.TimedOut) {
+            $fmtViolations += "执行超时 (> ${StageTimeoutSec}s)"
+        } elseif ($fmtRes.ExitCode -ne 0) {
+            $fmtViolations += "存在未格式化代码，请执行 cargo fmt --all"
         }
+        Report-Gate -GateId "cargo-fmt" `
+            -Description "cargo fmt --all -- --check 格式一致性" `
+            -Violations $fmtViolations `
+            -FixHint "请运行 cargo fmt --all。" `
+            -ElapsedText ("{0:N1}s" -f $fmtRes.ElapsedSec)
+
+        $clippyRes = Invoke-CargoStage -GateId "cargo-clippy" -Arguments "clippy --workspace --all-targets -j 2 -- -D warnings" -TimeoutSec $StageTimeoutSec -VerboseOutput:$VerboseCargo
+        $clippyViolations = @()
+        if ($clippyRes.TimedOut) {
+            $clippyViolations += "执行超时 (> ${StageTimeoutSec}s)"
+            $clippyViolations += ($clippyRes.Lines | Select-Object -Last 10)
+        } elseif ($clippyRes.ExitCode -ne 0) {
+            $clippyLines = $clippyRes.Lines | Where-Object { $_ -match 'error|warning:' } | Select-Object -First 15
+            $clippyViolations += if ($clippyLines) { $clippyLines } else { @("cargo clippy 退出码 $($clippyRes.ExitCode)") }
+        }
+        Report-Gate -GateId "cargo-clippy" `
+            -Description "cargo clippy --workspace --all-targets -j 2 -- -D warnings 零警告" `
+            -Violations $clippyViolations `
+            -FixHint "请修复上方 clippy 报错/警告后重新检查。" `
+            -ElapsedText ("{0:N1}s" -f $clippyRes.ElapsedSec)
+
+        $testRes = Invoke-CargoStage -GateId "cargo-test" -Arguments "test --workspace -j 2" -TimeoutSec $StageTimeoutSec -VerboseOutput:$VerboseCargo
+        $testViolations = @()
+        if ($testRes.TimedOut) {
+            $testViolations += "执行超时 (> ${StageTimeoutSec}s)"
+            $testViolations += ($testRes.Lines | Select-Object -Last 10)
+        } elseif ($testRes.ExitCode -ne 0) {
+            $failLines = $testRes.Lines | Where-Object { $_ -match 'FAILED|error\[' } | Select-Object -First 15
+            $testViolations += if ($failLines) { $failLines } else { @("cargo test 退出码 $($testRes.ExitCode)") }
+        }
+        Report-Gate -GateId "cargo-test" `
+            -Description "cargo test --workspace -j 2 全量单元/不变量测试通过" `
+            -Violations $testViolations `
+            -FixHint "请检查失败用例，特别是 crates/app/src/window/platform/tests.rs。" `
+            -ElapsedText ("{0:N1}s" -f $testRes.ElapsedSec)
     }
 
     if ($IncludeBench) {
-        Write-Host ""
-        Write-Host "=== 附加执行内存与性能基准测试 ===" -ForegroundColor Cyan
+        Write-GateLine ""
+        Write-GateLine "=== 附加执行内存与性能基准测试 ===" ([ConsoleColor]::Cyan)
         & (Join-Path $PSScriptRoot "bench_memory.ps1") -RunRustBench
         if ($LASTEXITCODE -ne 0) {
             $script:FailedChecks++
         }
     }
 
-    Write-Host ""
-    Write-Host ("=== Harness 门禁总结: {0}/{1} 项通过 ===" -f ($script:TotalChecks - $script:FailedChecks), $script:TotalChecks) `
-        -ForegroundColor $(if ($script:FailedChecks -eq 0) { "Green" } else { "Red" })
+    $script:OverallStopwatch.Stop()
+    Write-GateLine ""
+    $summaryColor = if ($script:FailedChecks -eq 0) { [ConsoleColor]::Green } else { [ConsoleColor]::Red }
+    Write-GateLine ("=== Harness 门禁总结: {0}/{1} 项通过 (总耗时 {2:N1}s) ===" -f ($script:TotalChecks - $script:FailedChecks), $script:TotalChecks, $script:OverallStopwatch.Elapsed.TotalSeconds) $summaryColor
+
+    [Console]::Out.Flush()
+    [Console]::Error.Flush()
 
     if ($script:FailedChecks -gt 0) {
         exit 1
     }
+    exit 0
 } finally {
     Pop-Location
 }

@@ -134,82 +134,101 @@ pub struct StickyTheme {
     pub bg_hex: u32,
     pub header_hex: u32,
     pub text_hex: u32,
+    pub muted_text_hex: u32,
     pub border_hex: u32,
     pub btn_hover_hex: u32,
     /// 是否为深色主题（影响光标与选区颜色）
     pub is_dark: bool,
 }
 
-pub const STICKY_THEMES: [StickyTheme; 7] = [
-    // 0: 黄色 (Yellow)
+pub const STICKY_THEMES: [StickyTheme; 8] = [
+    // 0: 和纸 Ivory
     StickyTheme {
-        name: "黄色",
-        bg_hex: 0xfff7d1,
-        header_hex: 0xfff099,
-        text_hex: 0x262626,
-        border_hex: 0xf5e386,
-        btn_hover_hex: 0xffe680,
+        name: "和纸",
+        bg_hex: 0xf4ecd8,
+        header_hex: 0xeae0c5,
+        text_hex: 0x241f16,
+        muted_text_hex: 0x5f533e,
+        border_hex: 0xddd0ae,
+        btn_hover_hex: 0xdfd3b4,
         is_dark: false,
     },
-    // 1: 绿色 (Green)
+    // 1: 青瓷 Celadon
     StickyTheme {
-        name: "绿色",
-        bg_hex: 0xe4f9e0,
-        header_hex: 0xcbf3c5,
-        text_hex: 0x1e3a1a,
-        border_hex: 0xb5e9ad,
-        btn_hover_hex: 0xbdf0b5,
+        name: "青瓷",
+        bg_hex: 0xe5efe7,
+        header_hex: 0xd8e7dc,
+        text_hex: 0x19281e,
+        muted_text_hex: 0x46614f,
+        border_hex: 0xc5dacb,
+        btn_hover_hex: 0xcadcc8,
         is_dark: false,
     },
-    // 2: 粉色 (Pink)
+    // 2: 樱雾 Sakura
     StickyTheme {
-        name: "粉色",
-        bg_hex: 0xffe4e1,
-        header_hex: 0xffccd2,
-        text_hex: 0x4a1525,
-        border_hex: 0xfcb5be,
-        btn_hover_hex: 0xffbec6,
+        name: "樱雾",
+        bg_hex: 0xf5e7e6,
+        header_hex: 0xecd9d8,
+        text_hex: 0x2d1b1c,
+        muted_text_hex: 0x6b4c4e,
+        border_hex: 0xdfc6c5,
+        btn_hover_hex: 0xe2ccca,
         is_dark: false,
     },
-    // 3: 紫色 (Purple)
+    // 3: 藤紫 Wisteria
     StickyTheme {
-        name: "紫色",
-        bg_hex: 0xebd4fa,
-        header_hex: 0xdfbafb,
-        text_hex: 0x38144d,
-        border_hex: 0xcda0f5,
-        btn_hover_hex: 0xd4a8fc,
+        name: "藤紫",
+        bg_hex: 0xece6f6,
+        header_hex: 0xe0d8ee,
+        text_hex: 0x231c30,
+        muted_text_hex: 0x584c6e,
+        border_hex: 0xcfc4e3,
+        btn_hover_hex: 0xd5c9e8,
         is_dark: false,
     },
-    // 4: 蓝色 (Blue)
+    // 4: 晴空 Mist
     StickyTheme {
-        name: "蓝色",
-        bg_hex: 0xd0f0fd,
-        header_hex: 0xb3e7fc,
-        text_hex: 0x103b52,
-        border_hex: 0x93dbfa,
-        btn_hover_hex: 0xa1defc,
+        name: "晴空",
+        bg_hex: 0xe3eef6,
+        header_hex: 0xd5e4ef,
+        text_hex: 0x182633,
+        muted_text_hex: 0x465e73,
+        border_hex: 0xc0d5e4,
+        btn_hover_hex: 0xc8dae8,
         is_dark: false,
     },
-    // 5: 碳黑 (Charcoal)
+    // 5: 松烟 Slate Ink
     StickyTheme {
-        name: "碳黑",
-        bg_hex: 0x282828,
-        header_hex: 0x1f1f1f,
-        text_hex: 0xf2f2f2,
-        border_hex: 0x3d3d3d,
-        btn_hover_hex: 0x333333,
+        name: "松烟",
+        bg_hex: 0x1c2230,
+        header_hex: 0x161b26,
+        text_hex: 0xedf2f8,
+        muted_text_hex: 0x94a3b8,
+        border_hex: 0x2b3345,
+        btn_hover_hex: 0x283044,
         is_dark: true,
     },
-    // 6: 暗夜 Todo 风格 (Dark Todo)
+    // 6: 墨蓝 Abyss Ink
     StickyTheme {
-        name: "暗夜",
-        bg_hex: 0x1a1f2e,
-        header_hex: 0x141824,
-        text_hex: 0xe2e8f0,
-        border_hex: 0x2d3748,
-        btn_hover_hex: 0x2a3244,
+        name: "墨蓝",
+        bg_hex: 0x121a2b,
+        header_hex: 0x0d1422,
+        text_hex: 0xedf2f8,
+        muted_text_hex: 0x8fa3be,
+        border_hex: 0x222e46,
+        btn_hover_hex: 0x1b263d,
         is_dark: true,
+    },
+    // 7: 亚麻 Linen
+    StickyTheme {
+        name: "亚麻",
+        bg_hex: 0xefe9e0,
+        header_hex: 0xe4ddd1,
+        text_hex: 0x28231c,
+        muted_text_hex: 0x61574b,
+        border_hex: 0xd4cbbf,
+        btn_hover_hex: 0xdad0c3,
+        is_dark: false,
     },
 ];
 
