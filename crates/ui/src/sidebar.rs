@@ -83,6 +83,12 @@ fn nav_item(
         if page == NavPage::Settings {
             this.logs_snapshot = None;
         }
+        if page == NavPage::Widgets {
+            this.confirm_uninstall_id = None;
+            cx.defer(|cx| {
+                crate::marketplace::ensure_marketplace_loaded(cx);
+            });
+        }
         cx.notify();
     });
     div()

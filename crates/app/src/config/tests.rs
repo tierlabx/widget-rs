@@ -42,6 +42,7 @@ fn test_sqlite_store_roundtrip() {
         auto_start: true,
         silent_start: true,
         auto_check_update: false,
+        marketplace_url: "https://example.com/marketplace.json".to_string(),
         ..Default::default()
     };
 
@@ -81,6 +82,10 @@ fn test_sqlite_store_roundtrip() {
     assert!(loaded.auto_start);
     assert!(loaded.silent_start);
     assert!(!loaded.auto_check_update);
+    assert_eq!(
+        loaded.marketplace_url,
+        "https://example.com/marketplace.json"
+    );
     let p = loaded.plugins.get("test_plugin").unwrap();
     assert_eq!(p.x, 120.5);
     assert_eq!(p.y, 240.5);

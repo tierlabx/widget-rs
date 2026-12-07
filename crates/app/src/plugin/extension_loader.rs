@@ -3,6 +3,12 @@ use std::sync::Arc;
 use widget_core::js_plugin::JsPlugin;
 use widget_core::Plugin;
 
+/// 从指定目录加载单个外部 JS 扩展插件
+pub fn load_single_extension(dir: &Path) -> anyhow::Result<Arc<dyn Plugin>> {
+    let js_plugin = JsPlugin::load_from_dir(dir)?;
+    Ok(Arc::new(js_plugin))
+}
+
 /// 扫描并发现所有外部 JS 扩展插件
 pub fn scan_and_load_extensions() -> Vec<Arc<dyn Plugin>> {
     // 启动时尝试同步随安装包分发的内置扩展到用户数据目录

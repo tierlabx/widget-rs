@@ -1,61 +1,58 @@
+use gpui::prelude::FluentBuilder;
 use gpui::*;
-use std::time::Duration;
+use gpui_component::input::{Input, InputEvent, InputState};
 
 use crate::layout::page_header;
-use crate::pages::widgets_card::render_market_card;
+use crate::marketplace::fetch_marketplace_index;
+use crate::pages::widgets_card::render_catalog_card;
+use crate::pages::widgets_card_actions::render_empty_state;
+use crate::pages::widgets_market::{
+    build_catalog_items, matches_search, render_market_banners, WidgetCatalogItem,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum WidgetsFilter {
     #[default]
     All,
+    Marketplace,
     Installed,
     External,
-    Available,
 }
 
 pub fn render_widgets_content(
     filter: WidgetsFilter,
     anim_token: u32,
+    search_input: &Option<Entity<InputState>>,
+    confirm_uninstall_id: &Option<String>,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> Vec<gpui::AnyElement> {
-    let plugin_list = cx
-        .try_global::<widget_core::PluginList>()
-        .map(|list| list.0.clone())
+    let items = build_catalog_items(cx);
+    let query = search_input
+        .as_ref()
+        .map(|input| input.read(cx).value().trim().to_string())
         .unwrap_or_default();
 
-    let total_count = plugin_list.len();
-    let plugins_with_status: Vec<_> = plugin_list
-        .into_iter()
-        .map(|meta| {
-            let is_loaded = cx
-                .try_global::<widget_core::UIState>()
-                .is_none_or(|s| s.is_plugin_loaded(&meta.id));
-            (meta, is_loaded)
-        })
-        .collect();
-
-    let installed_count = plugins_with_status
+    let total_count = items.len();
+    let market_count = items.iter().filter(|i| i.marketplace.is_some()).count();
+    let installed_count = items.iter().filter(|i| i.is_installed_locally).count();
+    let external_count = items
         .iter()
-        .filter(|(_, loaded)| *loaded)
+        .filter(|i| i.is_registered_locally && i.is_external)
         .count();
-    let external_count = plugins_with_status
-        .iter()
-        .filter(|(meta, _)| meta.is_external)
-        .count();
-    let available_count = total_count.saturating_sub(installed_count);
 
-    let filtered_plugins: Vec<_> = plugins_with_status
+    let filtered_items: Vec<WidgetCatalogItem> = items
         .into_iter()
-        .filter(|(meta, loaded)| match filter {
+        .filter(|item| match filter {
             WidgetsFilter::All => true,
-            WidgetsFilter::Installed => *loaded,
-            WidgetsFilter::External => meta.is_external,
-            WidgetsFilter::Available => !*loaded,
+            WidgetsFilter::Marketplace => item.marketplace.is_some(),
+            WidgetsFilter::Installed => item.is_installed_locally,
+            WidgetsFilter::External => item.is_registered_locally && item.is_external,
         })
+        .filter(|item| matches_search(item, &query))
         .collect();
 
-    vec![
-        // 顶部第一行：页面标题与右侧快捷扩展操作
+    let mut elements = vec![
+        // 顶部第一行：页面标题与右侧快捷操作
         div()
             .flex()
             .justify_between()
@@ -63,62 +60,123 @@ pub fn render_widgets_content(
             .w_full()
             .child(page_header(
                 "小部件库 (市场)",
-                "发现并安装社区与官方桌面功能扩展，支持 JavaScript 编写扩展",
+                "浏览、安装并热更新官方与社区 JavaScript 扩展小组件",
             ))
             .child(render_extension_actions(cx))
             .into_any_element(),
-        // 顶部第二行：分类标签筛选栏
+        // 顶部第二行：分类标签筛选栏 + 右侧搜索框
         div()
             .flex()
             .items_center()
+            .justify_between()
+            .flex_wrap()
+            .gap(px(12.0))
             .w_full()
             .child(render_filter_tabs(
                 filter,
                 total_count,
+                market_count,
                 installed_count,
                 external_count,
-                available_count,
                 cx,
             ))
+            .child(render_search_box(search_input, !query.is_empty(), cx))
             .into_any_element(),
-        // 插件网格列表或空状态
-        if filtered_plugins.is_empty() {
-            render_empty_state(filter, anim_token).into_any_element()
-        } else {
+    ];
+
+    if let Some(banner) = render_market_banners(cx) {
+        elements.push(banner);
+    }
+
+    if filtered_items.is_empty() {
+        elements.push(render_empty_state(filter, !query.is_empty(), anim_token).into_any_element());
+    } else {
+        elements.push(
             div()
                 .flex()
                 .w_full()
                 .gap(px(16.0))
                 .flex_wrap()
                 .pb(px(24.0))
-                .children(filtered_plugins.into_iter().enumerate().map(
-                    |(idx, (meta, is_loaded))| {
-                        render_market_card(
-                            &meta.name,
-                            &meta.id,
-                            &meta.description,
-                            meta.icon,
-                            &meta.version,
-                            &meta.author,
-                            meta.estimated_memory,
-                            is_loaded,
-                            meta.is_external,
-                            idx,
-                            anim_token,
-                        )
-                    },
-                ))
-                .into_any_element()
-        },
-    ]
+                .children(filtered_items.into_iter().enumerate().map(|(idx, item)| {
+                    render_catalog_card(item, confirm_uninstall_id, idx, anim_token, cx)
+                }))
+                .into_any_element(),
+        );
+    }
+
+    elements
+}
+
+fn render_search_box(
+    search_input: &Option<Entity<InputState>>,
+    has_query: bool,
+    cx: &mut Context<crate::main_window::MainWindow>,
+) -> impl IntoElement {
+    let search_clone = search_input.clone();
+    let clear_handler = cx.listener(move |this, _: &ClickEvent, window, cx| {
+        if this.widgets_search_input.is_some() {
+            let new_input = cx
+                .new(|cx| InputState::new(window, cx).placeholder("搜索小部件名称、作者或标签..."));
+            cx.subscribe(
+                &new_input,
+                |_this: &mut crate::main_window::MainWindow,
+                 _input: Entity<InputState>,
+                 event: &InputEvent,
+                 cx| {
+                    if let InputEvent::Change = event {
+                        cx.notify();
+                    }
+                },
+            )
+            .detach();
+            this.widgets_search_input = Some(new_input);
+            cx.notify();
+        }
+    });
+
+    div()
+        .flex()
+        .items_center()
+        .w(px(260.0))
+        .gap(px(6.0))
+        .px(px(10.0))
+        .py(px(4.0))
+        .bg(rgb(0x101014))
+        .border_1()
+        .border_color(rgb(0x27272a))
+        .rounded(px(8.0))
+        .child(
+            div()
+                .text_color(rgb(0x8b949e))
+                .child(gpui_component::Icon::new(gpui_component::IconName::Search).size(px(14.0))),
+        )
+        .child(div().flex_1().when_some(search_clone, |d, input| {
+            d.child(Input::new(&input).appearance(false).bordered(false))
+        }))
+        .when(has_query, |d| {
+            d.child(
+                div()
+                    .id("btn-clear-widgets-search")
+                    .cursor_pointer()
+                    .p(px(2.0))
+                    .rounded(px(4.0))
+                    .text_color(rgb(0x8b949e))
+                    .hover(|s| s.text_color(rgb(0xffffff)).bg(rgba(0xffffff15)))
+                    .on_click(clear_handler)
+                    .child(
+                        gpui_component::Icon::new(gpui_component::IconName::Close).size(px(13.0)),
+                    ),
+            )
+        })
 }
 
 fn render_filter_tabs(
     current: WidgetsFilter,
     total: usize,
+    market: usize,
     installed: usize,
     external: usize,
-    available: usize,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
     div()
@@ -139,6 +197,14 @@ fn render_filter_tabs(
             cx,
         ))
         .child(filter_tab_button(
+            "filter-tab-marketplace",
+            "插件市场",
+            market,
+            current == WidgetsFilter::Marketplace,
+            WidgetsFilter::Marketplace,
+            cx,
+        ))
+        .child(filter_tab_button(
             "filter-tab-installed",
             "已安装",
             installed,
@@ -152,14 +218,6 @@ fn render_filter_tabs(
             external,
             current == WidgetsFilter::External,
             WidgetsFilter::External,
-            cx,
-        ))
-        .child(filter_tab_button(
-            "filter-tab-available",
-            "待发现",
-            available,
-            current == WidgetsFilter::Available,
-            WidgetsFilter::Available,
             cx,
         ))
 }
@@ -222,15 +280,16 @@ fn render_extension_actions(cx: &mut Context<crate::main_window::MainWindow>) ->
                 .on_click(move |_, _, cx| {
                     if let Some(cb) = &reload_cb {
                         (cb.0)(cx);
-                        cx.refresh_windows();
                     }
+                    fetch_marketplace_index(true, cx);
+                    cx.refresh_windows();
                 })
                 .child(gpui_component::Icon::new(gpui_component::IconName::Redo).size(px(14.0)))
                 .child(
                     div()
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
-                        .child("刷新扩展"),
+                        .child("刷新市场"),
                 ),
         )
 }
@@ -246,6 +305,7 @@ fn filter_tab_button(
     let handler = cx.listener(move |this, _: &ClickEvent, _, cx| {
         if this.widgets_filter != target_filter {
             this.widgets_filter = target_filter;
+            this.confirm_uninstall_id = None;
             this.widgets_anim_token = this.widgets_anim_token.wrapping_add(1);
             cx.notify();
         }
@@ -298,58 +358,5 @@ fn filter_tab_button(
                 })
                 .text_xs()
                 .child(count.to_string()),
-        )
-}
-
-fn render_empty_state(filter: WidgetsFilter, anim_token: u32) -> impl IntoElement {
-    let msg = match filter {
-        WidgetsFilter::Installed => "暂无已安装的小部件，可在「待发现」中一键获取",
-        WidgetsFilter::External => {
-            "暂无外部扩展小组件，点击上方「打开扩展目录」即可放入自定义 JS 插件"
-        }
-        WidgetsFilter::Available => "所有小部件均已安装完毕！可在控制面板中进行排版",
-        WidgetsFilter::All => "暂无可用的小部件",
-    };
-
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .w_full()
-        .py(px(80.0))
-        .gap(px(16.0))
-        .rounded(px(12.0))
-        .bg(rgba(0xffffff03))
-        .border_1()
-        .border_color(rgba(0xffffff08))
-        .child(
-            div()
-                .w(px(56.0))
-                .h(px(56.0))
-                .rounded_full()
-                .bg(rgba(0xffffff08))
-                .flex()
-                .justify_center()
-                .items_center()
-                .text_color(rgb(0x8b949e))
-                .child(gpui_component::Icon::new(
-                    gpui_component::IconName::LayoutDashboard,
-                )),
-        )
-        .child(
-            div()
-                .text_base()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(0x8b949e))
-                .child(msg),
-        )
-        .with_animation(
-            ElementId::Name(format!("market-empty-{}", anim_token).into()),
-            Animation::new(Duration::from_millis(250)).with_easing(gpui::ease_in_out),
-            |el, delta| {
-                let progress = delta.clamp(0.0, 1.0);
-                el.opacity(progress)
-            },
         )
 }

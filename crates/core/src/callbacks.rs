@@ -38,3 +38,26 @@ impl Global for ReloadExtensionsCallback {}
 #[derive(Clone)]
 pub struct CloseMainWindowCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
 impl Global for CloseMainWindowCallback {}
+
+/// 安装或更新外部 JS 扩展后的热加载回调：(cx, plugin_id, ext_dir, is_update)
+#[derive(Clone)]
+pub struct InstallExtensionCallback(
+    pub  std::sync::Arc<
+        dyn Fn(&mut App, &str, std::path::PathBuf, bool) -> Result<(), String> + Send + Sync,
+    >,
+);
+impl Global for InstallExtensionCallback {}
+
+/// 卸载外部 JS 扩展回调：(cx, plugin_id)
+#[derive(Clone)]
+pub struct UninstallExtensionCallback(
+    pub std::sync::Arc<dyn Fn(&mut App, &str) -> Result<(), String> + Send + Sync>,
+);
+impl Global for UninstallExtensionCallback {}
+
+/// 打开指定插件本地目录的回调
+#[derive(Clone)]
+pub struct OpenPluginDirCallback(
+    pub std::sync::Arc<dyn Fn(&mut App, std::path::PathBuf) + Send + Sync>,
+);
+impl Global for OpenPluginDirCallback {}

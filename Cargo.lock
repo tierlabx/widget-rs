@@ -9907,10 +9907,15 @@ dependencies = [
  "gpui-component",
  "gpui-pre",
  "gpui-shell",
+ "hex",
  "raw-window-handle",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "ureq",
  "windows-sys 0.61.2",
+ "zip",
 ]
 
 [[package]]

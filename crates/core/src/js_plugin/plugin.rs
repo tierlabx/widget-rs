@@ -62,6 +62,10 @@ impl Plugin for JsPlugin {
         true
     }
 
+    fn root_dir(&self) -> Option<std::path::PathBuf> {
+        Some(self.manifest.root_dir.clone())
+    }
+
     fn has_settings(&self) -> bool {
         self.manifest.has_settings
     }

@@ -27,6 +27,9 @@ pub struct MainWindow {
     pub settings_anim_tokens: [u32; 3],
     pub widgets_filter: crate::pages::widgets::WidgetsFilter,
     pub widgets_anim_token: u32,
+    pub widgets_search_input: Option<Entity<InputState>>,
+    pub confirm_uninstall_id: Option<String>,
+    pub marketplace_url_input: Option<Entity<InputState>>,
     pub logs_snapshot: Option<crate::pages::settings::logs::LogsSnapshot>,
 }
 
@@ -47,6 +50,9 @@ impl MainWindow {
             settings_anim_tokens: [0; 3],
             widgets_filter: crate::pages::widgets::WidgetsFilter::All,
             widgets_anim_token: 0,
+            widgets_search_input: None,
+            confirm_uninstall_id: None,
+            marketplace_url_input: None,
             logs_snapshot: None,
         }
     }
@@ -66,6 +72,37 @@ impl Render for MainWindow {
             )
             .detach();
             self.settings_search_input = Some(input);
+        }
+
+        if self.nav_page == NavPage::Widgets && self.widgets_search_input.is_none() {
+            let input = cx
+                .new(|cx| InputState::new(window, cx).placeholder("搜索小部件名称、作者或标签..."));
+            cx.subscribe(
+                &input,
+                |_this: &mut Self, _input: Entity<InputState>, event: &InputEvent, cx| {
+                    if let InputEvent::Change = event {
+                        cx.notify();
+                    }
+                },
+            )
+            .detach();
+            self.widgets_search_input = Some(input);
+        }
+
+        if self.nav_page == NavPage::Settings
+            && self.settings_tab == SettingsTab::General
+            && self.marketplace_url_input.is_none()
+        {
+            let initial_url = cx
+                .try_global::<widget_core::AppConfig>()
+                .map(|c| c.marketplace_url.clone())
+                .unwrap_or_default();
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(initial_url)
+                    .placeholder("留空使用官方 GitHub Raw + jsDelivr 加速源...")
+            });
+            self.marketplace_url_input = Some(input);
         }
 
         let is_visible = cx
@@ -141,12 +178,15 @@ impl Render for MainWindow {
                             .children(render_widgets_content(
                                 self.widgets_filter,
                                 self.widgets_anim_token,
+                                &self.widgets_search_input,
+                                &self.confirm_uninstall_id,
                                 cx,
                             ))
                             .into_any_element(),
                         NavPage::Settings => render_settings_page(
                             settings_tab,
                             &self.settings_search_input,
+                            &self.marketplace_url_input,
                             self.settings_collapsed_groups,
                             self.settings_anim_tokens,
                             self.logs_snapshot.as_ref(),

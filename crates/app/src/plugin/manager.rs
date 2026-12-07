@@ -45,6 +45,27 @@ impl PluginManager {
         self.plugins.extend(new_exts);
     }
 
+    /// 新增或原地替换单个外部扩展插件（仅限 is_external() == true）
+    pub fn upsert_external_plugin(&mut self, plugin: Arc<dyn Plugin>) {
+        if let Some(pos) = self
+            .plugins
+            .iter()
+            .position(|p| p.is_external() && p.id() == plugin.id())
+        {
+            self.plugins[pos] = plugin;
+        } else {
+            self.plugins.push(plugin);
+        }
+    }
+
+    /// 移除指定 ID 的外部扩展插件（仅限外部扩展，不允许卸载内置原生插件）
+    pub fn remove_external_plugin(&mut self, plugin_id: &str) -> bool {
+        let before = self.plugins.len();
+        self.plugins
+            .retain(|p| !(p.is_external() && p.id() == plugin_id));
+        self.plugins.len() < before
+    }
+
     /// 获取当前所有已注册的插件列表
     pub fn get_plugins(&self) -> &[Arc<dyn Plugin>] {
         &self.plugins
@@ -64,6 +85,7 @@ impl PluginManager {
                 estimated_memory: p.estimated_memory(),
                 has_settings: p.has_settings(),
                 is_external: p.is_external(),
+                root_dir: p.root_dir(),
             })
             .collect()
     }

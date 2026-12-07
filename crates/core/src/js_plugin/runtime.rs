@@ -14,25 +14,7 @@ pub fn init_shell(cx: &mut App) -> Result<Rc<gpui_shell::ShellRuntime>> {
     gpui_shell::init(cx);
 
     // 2. 授权网络访问白名单（高德天气、和风天气、IP自动定位、开放天气等接口域名）
-    let mut network_hosts = vec![
-        "www.amap.com".to_string(),
-        "whois.pconline.com.cn".to_string(),
-        "devapi.qweather.com".to_string(),
-        "api.qweather.com".to_string(),
-        "geoapi.qweather.com".to_string(),
-        "m67fbv5m3d.re.qweatherapi.com".to_string(),
-        "ip-api.com".to_string(),
-        "api.ip.sb".to_string(),
-        "ipapi.co".to_string(),
-        "qifu-api.baidubce.com".to_string(),
-        "ipwho.is".to_string(),
-        "api.open-meteo.com".to_string(),
-        "wttr.in".to_string(),
-    ];
-    scan_custom_plugin_hosts(&mut network_hosts);
-
-    let capabilities = gpui_shell::Capabilities::new().network_hosts(network_hosts);
-    gpui_shell::set_capabilities(capabilities);
+    refresh_shell_capabilities();
 
     // 3. 构造默认脚本运行时实例
     let runtime = gpui_shell::ShellRuntime::new(cx)?;
@@ -75,6 +57,29 @@ pub fn ensure_shell_runtime(cx: &mut App) -> Result<Rc<gpui_shell::ShellRuntime>
         return Ok(runtime);
     }
     init_shell(cx)
+}
+
+/// 重新扫描扩展目录与权限声明并刷新 gpui-shell 网络访问白名单
+pub fn refresh_shell_capabilities() {
+    let mut network_hosts = vec![
+        "www.amap.com".to_string(),
+        "whois.pconline.com.cn".to_string(),
+        "devapi.qweather.com".to_string(),
+        "api.qweather.com".to_string(),
+        "geoapi.qweather.com".to_string(),
+        "m67fbv5m3d.re.qweatherapi.com".to_string(),
+        "ip-api.com".to_string(),
+        "api.ip.sb".to_string(),
+        "ipapi.co".to_string(),
+        "qifu-api.baidubce.com".to_string(),
+        "ipwho.is".to_string(),
+        "api.open-meteo.com".to_string(),
+        "wttr.in".to_string(),
+    ];
+    scan_custom_plugin_hosts(&mut network_hosts);
+
+    let capabilities = gpui_shell::Capabilities::new().network_hosts(network_hosts);
+    gpui_shell::set_capabilities(capabilities);
 }
 
 /// 读取插件的配置数据（优先读取本地私有 config.json，其次读取 manifest.json 中的 settings 字段）
@@ -128,6 +133,27 @@ fn scan_custom_plugin_hosts(hosts: &mut Vec<String>) {
                     for filename in ["main.js", "config.json", "manifest.json"] {
                         let file_path = path.join(filename);
                         if let Ok(content) = std::fs::read_to_string(&file_path) {
+                            if filename == "manifest.json" {
+                                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content)
+                                {
+                                    if let Some(perms) =
+                                        val.get("permissions").and_then(|v| v.as_array())
+                                    {
+                                        for perm in perms.iter().filter_map(|p| p.as_str()) {
+                                            if let Some(host) = perm.trim().strip_prefix("network:")
+                                            {
+                                                let normalized = host.trim().to_ascii_lowercase();
+                                                if !normalized.is_empty()
+                                                    && normalized != "fetch"
+                                                    && !hosts.contains(&normalized)
+                                                {
+                                                    hosts.push(normalized);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             for word in content.split(|c: char| {
                                 c.is_whitespace() || c == '"' || c == '\'' || c == '`'
                             }) {

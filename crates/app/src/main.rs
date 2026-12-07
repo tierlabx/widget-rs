@@ -77,32 +77,8 @@ fn main() {
         let metadata_list = pm.build_metadata_list();
         cx.set_global(widget_core::PluginList(metadata_list));
 
-        // 注册打开外部扩展目录的回调
-        cx.set_global(widget_core::OpenExtensionsDirCallback(std::sync::Arc::new(
-            move |_cx: &mut App| {
-                let ext_dir = widget_core::get_extensions_dir();
-                let _ = std::process::Command::new("explorer").arg(&ext_dir).spawn();
-            },
-        )));
-
-        // 注册重新扫描加载外部扩展的回调
-        cx.set_global(widget_core::ReloadExtensionsCallback(std::sync::Arc::new(
-            move |cx: &mut App| {
-                widget_core::invalidate_extension_dirs_cache();
-                let new_exts = plugin::extension_loader::scan_and_load_extensions();
-                let meta_list = if let Some(mut pm) = cx.try_global::<PluginManager>().cloned() {
-                    pm.reload_external_plugins(new_exts);
-                    let list = pm.build_metadata_list();
-                    cx.set_global(pm);
-                    list
-                } else {
-                    Vec::new()
-                };
-                if !meta_list.is_empty() {
-                    cx.set_global(widget_core::PluginList(meta_list));
-                }
-            },
-        )));
+        // 注册外部扩展目录、热插拔安装/更新/卸载等回调
+        plugin::callbacks::register_extension_callbacks(cx);
 
         // 注册关闭控制面板主窗口的回调：真销毁窗口并归还闲置内存
         cx.set_global(widget_core::CloseMainWindowCallback(std::sync::Arc::new(
@@ -117,6 +93,9 @@ fn main() {
             dismissed: false,
             update_window: None,
         });
+
+        // 注册插件市场状态桥接
+        cx.set_global(widget_ui::MarketplaceBridge::default());
 
         // 注册立即写盘回调，插件可调用 save_config_now(cx) 触发
         let store_for_save = Arc::clone(&store_for_app);

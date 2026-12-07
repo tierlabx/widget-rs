@@ -5,3 +5,5 @@ pub mod dashboard_widgets;
 pub mod settings;
 pub mod widgets;
 pub mod widgets_card;
+pub mod widgets_card_actions;
+pub mod widgets_market;

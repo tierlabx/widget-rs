@@ -63,6 +63,29 @@ pub fn get_extensions_dir() -> PathBuf {
     ext_dir
 }
 
+/// 获取应用缓存根目录，并确保目录存在
+pub fn get_cache_dir() -> PathBuf {
+    let cache_dir = get_data_dir().join("cache");
+    if !cache_dir.exists() {
+        let _ = fs::create_dir_all(&cache_dir);
+    }
+    cache_dir
+}
+
+/// 获取插件市场临时下载目录，并确保目录存在
+pub fn get_downloads_cache_dir() -> PathBuf {
+    let downloads_dir = get_cache_dir().join("downloads");
+    if !downloads_dir.exists() {
+        let _ = fs::create_dir_all(&downloads_dir);
+    }
+    downloads_dir
+}
+
+/// 获取插件市场索引缓存文件路径
+pub fn get_marketplace_cache_path() -> PathBuf {
+    get_cache_dir().join("marketplace_cache.json")
+}
+
 /// 使扩展目录缓存失效（在重新加载外部扩展时调用）
 pub fn invalidate_extension_dirs_cache() {
     if let Ok(mut guard) = EXTENSION_DIRS_CACHE.write() {

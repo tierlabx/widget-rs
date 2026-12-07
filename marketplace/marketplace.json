@@ -1,0 +1,20 @@
+[
+  {
+    "id": "clock",
+    "name": "时钟",
+    "version": "1.1.0",
+    "author": "widget-rs team",
+    "description": "简洁优雅的桌面动态时钟小组件，支持实时时间、心跳秒针与高德免Key实时天气预报",
+    "icon": "clock",
+    "tags": ["时钟", "时间", "天气"],
+    "min_app_version": "0.10.4",
+    "homepage": "https://github.com/tierlabx/widget-rs",
+    "download_url": "https://raw.githubusercontent.com/tierlabx/widget-rs/main/marketplace/packages/clock.zip",
+    "mirror_urls": [
+      "https://cdn.jsdelivr.net/gh/tierlabx/widget-rs@main/marketplace/packages/clock.zip"
+    ],
+    "sha256": "72ffc31c596d04864bb042dea9dbc0fb17129f58914e275942e811732276bd7e",
+    "size_bytes": 97896,
+    "permissions": ["network:www.amap.com", "network:whois.pconline.com.cn"]
+  }
+]

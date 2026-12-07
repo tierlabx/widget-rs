@@ -1,0 +1,38 @@
+name: Marketplace Check
+
+on:
+  pull_request:
+    paths:
+      - 'marketplace/**'
+      - 'extensions/**'
+      - 'scripts/verify_marketplace.py'
+      - '.github/workflows/marketplace-check.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'marketplace/**'
+      - 'extensions/**'
+      - 'scripts/verify_marketplace.py'
+      - '.github/workflows/marketplace-check.yml'
+  workflow_dispatch:
+
+jobs:
+  verify-marketplace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js for ESM syntax check
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Verify marketplace index and packages
+        run: python3 scripts/verify_marketplace.py

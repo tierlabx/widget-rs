@@ -112,7 +112,7 @@ fn spawn_window(&self, cx: &mut App) -> AnyWindowHandle {
 ```
 6. 使用 CLI 将其添加到主程序中编译运行！
 
-> 详细的 API 说明和完整示例请参考 [插件开发指南](docs/插件开发指南.md)。
+> 详细的 API 说明和完整示例请参考 [插件开发指南](docs/插件开发指南.md)、[JS 插件开发指南](docs/JS插件开发指南.md) 与 [插件市场上架指南](docs/插件上架指南.md)。
 
 ---
 

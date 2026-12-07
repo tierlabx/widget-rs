@@ -12,13 +12,14 @@ use gpui::*;
 pub fn render_settings_page(
     settings_tab: SettingsTab,
     search_input: &Option<Entity<gpui_component::input::InputState>>,
+    marketplace_url_input: &Option<Entity<gpui_component::input::InputState>>,
     collapsed_groups: [bool; 3],
     anim_tokens: [u32; 3],
     logs_snapshot: Option<&logs::LogsSnapshot>,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
     let right_content = match settings_tab {
-        SettingsTab::General => general::render_general_settings(cx),
+        SettingsTab::General => general::render_general_settings(marketplace_url_input, cx),
         SettingsTab::Logs => logs::render_logs_settings(logs_snapshot, cx),
         SettingsTab::Shortcuts => shortcuts::render_shortcuts_settings(),
         SettingsTab::About => about::render_about_settings(cx, true),

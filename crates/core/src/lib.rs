@@ -1,5 +1,6 @@
 mod callbacks;
 pub mod js_plugin;
+pub mod marketplace;
 pub mod monitor;
 pub mod paths;
 mod settings_window;
@@ -7,7 +8,9 @@ mod widget_window;
 mod window_ops;
 
 pub use callbacks::*;
-pub use js_plugin::{ensure_shell_runtime, get_shell_runtime, init_shell};
+pub use js_plugin::{
+    ensure_shell_runtime, get_shell_runtime, init_shell, refresh_shell_capabilities,
+};
 
 pub use monitor::{
     clamp_to_work_area, enumerate_monitors, find_best_monitor, find_primary_monitor,
@@ -16,7 +19,8 @@ pub use monitor::{
 };
 
 pub use paths::{
-    get_all_extension_dirs, get_app_icon_path, get_data_dir, get_extensions_dir, get_log_dir,
+    get_all_extension_dirs, get_app_icon_path, get_cache_dir, get_data_dir,
+    get_downloads_cache_dir, get_extensions_dir, get_log_dir, get_marketplace_cache_path,
     get_project_dirs, invalidate_extension_dirs_cache,
 };
 pub use settings_window::{
@@ -88,6 +92,9 @@ pub struct AppConfig {
     /// 应用启动时自动检查新版本
     #[serde(default = "default_true")]
     pub auto_check_update: bool,
+    /// 自定义插件市场索引 URL（留空则使用官方默认源及国内加速镜像）
+    #[serde(default)]
+    pub marketplace_url: String,
     /// 各插件位置，键为插件 ID，例如 "sticky_widget"
     #[serde(default)]
     pub plugins: HashMap<String, PluginConfig>,
@@ -102,6 +109,7 @@ impl Default for AppConfig {
             auto_start: false,
             silent_start: false,
             auto_check_update: true,
+            marketplace_url: String::new(),
             plugins: HashMap::new(),
             plugin_data: HashMap::new(),
         }
@@ -272,6 +280,11 @@ pub trait Plugin: Send + Sync {
         false
     }
 
+    /// 外部扩展插件所在本地目录（内置原生插件返回 None）
+    fn root_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     #[allow(unused_variables)]
     fn on_load(&self, cx: &mut App) {}
 
@@ -300,6 +313,7 @@ pub struct PluginMetadata {
     pub estimated_memory: usize,
     pub has_settings: bool,
     pub is_external: bool,
+    pub root_dir: Option<std::path::PathBuf>,
 }
 
 pub struct PluginList(pub Vec<PluginMetadata>);

@@ -53,6 +53,15 @@ pub struct JsWidgetManifest {
     pub window: JsWindowConfig,
     #[serde(default)]
     pub has_settings: bool,
+    /// 插件分类标签
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// 插件权限声明（如 network:fetch / network:<host>）
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    /// 插件主页或文档链接
+    #[serde(default)]
+    pub homepage: Option<String>,
     /// 插件私有用户自定义配置
     #[serde(default)]
     pub settings: serde_json::Value,
@@ -102,16 +111,7 @@ impl JsWidgetManifest {
 
     /// 解析图标名称为 GPUI Component 的 IconName
     pub fn parse_icon(&self) -> IconName {
-        match self.icon.to_ascii_lowercase().as_str() {
-            "folder" => IconName::Folder,
-            "globe" | "web" => IconName::Globe,
-            "check" | "done" => IconName::Check,
-            "circlecheck" => IconName::CircleCheck,
-            "palette" | "theme" => IconName::Palette,
-            "plus" | "add" => IconName::Plus,
-            "file" | "doc" => IconName::File,
-            _ => IconName::WindowMaximize,
-        }
+        crate::marketplace::parse_icon_name(&self.icon)
     }
 
     /// 获取脚本入口文件的绝对路径

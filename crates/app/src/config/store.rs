@@ -167,6 +167,7 @@ impl Store {
                             "auto_check_update" => {
                                 config.auto_check_update = item.1.parse().unwrap_or(true)
                             }
+                            "marketplace_url" => config.marketplace_url = item.1,
                             _ => {}
                         }
                     }
@@ -266,6 +267,10 @@ impl Store {
             stmt.execute(rusqlite::params![
                 "auto_check_update",
                 config.auto_check_update.to_string()
+            ])?;
+            stmt.execute(rusqlite::params![
+                "marketplace_url",
+                &config.marketplace_url
             ])?;
         }
 
