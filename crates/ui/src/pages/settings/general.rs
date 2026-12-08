@@ -23,12 +23,11 @@ pub fn render_general_settings(
             c.marketplace_url.clear();
         });
         widget_core::save_config_now(cx);
-        let blank = cx.new(|cx| {
-            InputState::new(window, cx)
-                .default_value("")
-                .placeholder("留空使用官方 GitHub Raw + jsDelivr 加速源...")
-        });
-        this.marketplace_url_input = Some(blank);
+        if let Some(input) = &this.marketplace_url_input {
+            input.update(cx, |state, cx| {
+                state.set_value("", window, cx);
+            });
+        }
         cx.defer(|cx| {
             fetch_marketplace_index(true, cx);
         });

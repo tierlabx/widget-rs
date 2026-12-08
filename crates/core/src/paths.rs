@@ -1,9 +1,11 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, RwLock};
 
 static EXTENSION_DIRS_CACHE: LazyLock<RwLock<Option<Vec<PathBuf>>>> =
     LazyLock::new(|| RwLock::new(None));
+static EXTENSION_DIRS_GENERATION: AtomicU64 = AtomicU64::new(1);
 
 /// 获取应用的项目目录（com.tierlabx.widget-rs）
 pub fn get_project_dirs() -> Option<directories::ProjectDirs> {
@@ -86,11 +88,17 @@ pub fn get_marketplace_cache_path() -> PathBuf {
     get_cache_dir().join("marketplace_cache.json")
 }
 
+/// 获取扩展目录缓存当前代次（每次刷新扩展目录时递增，供资产路径缓存失效检测）
+pub fn extension_dirs_generation() -> u64 {
+    EXTENSION_DIRS_GENERATION.load(Ordering::Acquire)
+}
+
 /// 使扩展目录缓存失效（在重新加载外部扩展时调用）
 pub fn invalidate_extension_dirs_cache() {
     if let Ok(mut guard) = EXTENSION_DIRS_CACHE.write() {
         *guard = None;
     }
+    EXTENSION_DIRS_GENERATION.fetch_add(1, Ordering::AcqRel);
 }
 
 /// 获取所有可能存放外部扩展小部件的根目录列表（按优先级排序并去重，带进程级缓存）

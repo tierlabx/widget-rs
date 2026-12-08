@@ -3,10 +3,6 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-extern "C" {
-    fn mi_collect(force: bool);
-}
-
 mod assets;
 mod config;
 mod lifecycle;
@@ -23,16 +19,18 @@ use std::sync::Arc;
 use widget_core::AppConfig;
 use window::manager::WindowManager;
 fn main() {
+    system::memory::init_allocator_tuning();
+
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|arg| arg == "--update-helper") {
         updater::run_helper(&args);
         return;
     }
+    let force_open_panel = args.iter().any(|arg| arg == "--open-panel")
+        || std::env::var("WIDGET_RS_OPEN_PANEL").is_ok_and(|v| v == "1");
 
-    // 挂载 mimalloc 堆内存整理函数
-    widget_core::register_memory_trim_fn(|| unsafe {
-        mi_collect(true);
-    });
+    // 挂载多堆内存整理函数（mimalloc + SQLite 缓存收缩 + Win32 Process Heap 紧缩）
+    widget_core::register_memory_trim_fn(system::memory::trim_current_thread_and_heaps);
 
     // 0. 初始化崩溃日志捕获机制（确保启动阶段及后续运行期的任何 panic/崩溃均能记录到本地文件）
     system::crash_handler::init_crash_handler();
@@ -41,6 +39,7 @@ fn main() {
 
     // 1. 初始化存储和加载配置
     let store = Arc::new(Store::new());
+    system::memory::register_store_shrink_hook(Arc::downgrade(&store));
     let mut app_config = store.load_config();
     // println!("[main] 已加载配置: {:?}", app_config);
 
@@ -168,7 +167,7 @@ fn main() {
         ));
 
         // 初始化窗口管理器，用于管理主窗口和所有插件窗口的生命周期和状态
-        WindowManager::init(cx);
+        WindowManager::init(cx, force_open_panel);
 
         // 初始化并仅对已加载且处于显示状态的小组件创建窗口（隐藏小组件延后至显示时再按需创建）
         let plugins = pm.get_plugins().to_vec();
@@ -209,7 +208,8 @@ fn main() {
         lifecycle::spawn_hwnd_polling_task(cx, store_for_hwnd);
 
         // 启动系统托盘与托盘菜单事件的独立轮询循环
-        let tray_handles = match tray::setup_tray(app_config.silent_start) {
+        let initial_silent = app_config.silent_start && !force_open_panel;
+        let tray_handles = match tray::setup_tray(initial_silent) {
             Ok(handles) => Some(handles),
             Err(err) => {
                 eprintln!("[main] 初始化系统托盘警告 (托盘可能不可用): {err}");
@@ -219,9 +219,15 @@ fn main() {
         let store_for_tray = Arc::clone(&store_for_app);
         lifecycle::spawn_tray_polling_task(cx, tray_handles, store_for_tray);
 
-        // 若开启了自动检查更新，则在后台异步发起新版本检查
+        // 若开启了自动检查更新，延迟 5 秒在后台异步发起，避开冷启动 D3D11/窗口创建峰值
         if app_config.auto_check_update {
-            widget_ui::check_for_update(cx);
+            cx.spawn(async move |cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(5))
+                    .await;
+                cx.update(widget_ui::check_for_update);
+            })
+            .detach();
         }
     });
 }

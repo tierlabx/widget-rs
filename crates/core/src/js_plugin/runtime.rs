@@ -1,54 +1,60 @@
 use anyhow::Result;
 use gpui::{App, Global};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-/// 全局 gpui-shell 运行时包装容器
+/// 全局 gpui-shell 运行时弱引用容器：当所有 JS 小组件窗口均销毁时自动释放 QuickJS 与 JIT 内存
 #[derive(Clone)]
-struct GlobalShellRuntime(Rc<gpui_shell::ShellRuntime>);
+struct GlobalShellRuntime(Weak<gpui_shell::ShellRuntime>);
 
 impl Global for GlobalShellRuntime {}
 
+static SHELL_HOST_INIT: AtomicBool = AtomicBool::new(false);
+
 /// 初始化 gpui-shell 脚本引擎并注册到全局应用上下文
 pub fn init_shell(cx: &mut App) -> Result<Rc<gpui_shell::ShellRuntime>> {
-    // 1. 初始化 gpui-shell 基础样式与类型反射系统
-    gpui_shell::init(cx);
+    // 1. 仅首次初始化 gpui-shell 基础样式、类型反射系统与宿主模块，支持运行时销毁后安全重建
+    if !SHELL_HOST_INIT.swap(true, Ordering::AcqRel) {
+        gpui_shell::init(cx);
 
-    // 2. 授权网络访问白名单（高德天气、和风天气、IP自动定位、开放天气等接口域名）
-    refresh_shell_capabilities();
-
-    // 3. 构造默认脚本运行时实例
-    let runtime = gpui_shell::ShellRuntime::new(cx)?;
-    cx.set_global(GlobalShellRuntime(runtime.clone()));
-
-    // 3. 导出通用宿主模块 widget-rs 供 JavaScript 扩展按需导入
-    let host_module = gpui_shell::HostModule::new("widget-rs")
-        .declarations(
-            r#"
+        let host_module = gpui_shell::HostModule::new("widget-rs")
+            .declarations(
+                r#"
             export function version(): string;
             export function app_name(): string;
             export function read_config(plugin_id: string): string;
             "#,
-        )
-        .function("version", |_| {
-            Ok(gpui_shell::HostValue::from(env!("CARGO_PKG_VERSION")))
-        })
-        .function("app_name", |_| Ok(gpui_shell::HostValue::from("widget-rs")))
-        .function("read_config", |args| {
-            let plugin_id = match args.get(0) {
-                Some(gpui_shell::HostValue::Str(s)) => s.as_str(),
-                _ => "",
-            };
-            Ok(gpui_shell::HostValue::from(read_plugin_config(plugin_id)))
-        });
+            )
+            .function("version", |_| {
+                Ok(gpui_shell::HostValue::from(env!("CARGO_PKG_VERSION")))
+            })
+            .function("app_name", |_| Ok(gpui_shell::HostValue::from("widget-rs")))
+            .function("read_config", |args| {
+                let plugin_id = match args.get(0) {
+                    Some(gpui_shell::HostValue::Str(s)) => s.as_str(),
+                    _ => "",
+                };
+                Ok(gpui_shell::HostValue::from(read_plugin_config(plugin_id)))
+            });
 
-    let _ = gpui_shell::export_module(host_module);
+        let _ = gpui_shell::export_module(host_module);
+    }
+
+    // 2. 刷新网络访问白名单（高德天气、和风天气、IP自动定位、开放天气等接口域名）
+    refresh_shell_capabilities();
+
+    // 3. 构造脚本运行时实例并关闭运行期类型声明写盘（避免每次加载生成 800 KB gpui-kit.d.ts）
+    let runtime = gpui_shell::ShellRuntime::new(cx)?;
+    runtime.set_editor_files(false);
+    cx.set_global(GlobalShellRuntime(Rc::downgrade(&runtime)));
 
     Ok(runtime)
 }
 
-/// 从全局 App 上下文中获取已初始化的 gpui-shell 运行时实例
+/// 从全局 App 上下文中获取已初始化且尚未释放的 gpui-shell 运行时实例
 pub fn get_shell_runtime(cx: &App) -> Option<Rc<gpui_shell::ShellRuntime>> {
-    cx.try_global::<GlobalShellRuntime>().map(|g| g.0.clone())
+    cx.try_global::<GlobalShellRuntime>()
+        .and_then(|g| g.0.upgrade())
 }
 
 /// 确保 gpui-shell 脚本引擎已按需懒加载初始化

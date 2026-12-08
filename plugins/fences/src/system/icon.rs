@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 const NEGATIVE_CACHE_TTL: Duration = Duration::from_secs(60);
 const MAX_ICON_CACHE_FILES: usize = 100;
+const MAX_MEM_ICON_CACHE_ENTRIES: usize = 256;
 
 struct IconCacheEntry {
     path: Option<String>,
@@ -14,6 +15,24 @@ struct IconCacheEntry {
 /// 内存级图标高速缓存池（含 60s 失败负缓存）：避免 UI 重绘每一帧频繁进行磁盘 I/O 与 Win32 查询
 static MEM_ICON_CACHE: LazyLock<RwLock<HashMap<String, IconCacheEntry>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
+
+/// 向内存图标缓存写入条目并执行容量上限控制（防止长期使用无限增长）
+fn insert_mem_icon_cache(path: String, entry: IconCacheEntry) {
+    if let Ok(mut cache) = MEM_ICON_CACHE.write() {
+        if cache.len() >= MAX_MEM_ICON_CACHE_ENTRIES && !cache.contains_key(&path) {
+            cache.retain(|_, v| {
+                v.path.is_some()
+                    || v.failed_at
+                        .is_some_and(|t| t.elapsed() < NEGATIVE_CACHE_TTL)
+            });
+            if cache.len() >= MAX_MEM_ICON_CACHE_ENTRIES {
+                cache.clear();
+            }
+            cache.shrink_to_fit();
+        }
+        cache.insert(path, entry);
+    }
+}
 
 /// 获取图标缓存目录并确保容量健康（限制最多 100 个缓存图标）
 fn get_icon_cache_dir() -> PathBuf {
@@ -125,19 +144,17 @@ pub fn get_or_extract_icon(path: &str) -> Option<String> {
 
     // 3. 写入正缓存或本地文件失败负缓存（网页链接在磁盘未命中时待后台抓取，不写死负缓存）
     if icon_res.is_some() || !is_web {
-        if let Ok(mut cache) = MEM_ICON_CACHE.write() {
-            cache.insert(
-                path.to_string(),
-                IconCacheEntry {
-                    path: icon_res.clone(),
-                    failed_at: if icon_res.is_none() {
-                        Some(Instant::now())
-                    } else {
-                        None
-                    },
+        insert_mem_icon_cache(
+            path.to_string(),
+            IconCacheEntry {
+                path: icon_res.clone(),
+                failed_at: if icon_res.is_none() {
+                    Some(Instant::now())
+                } else {
+                    None
                 },
-            );
-        }
+            },
+        );
     }
 
     icon_res
@@ -161,15 +178,13 @@ pub fn warm_or_fetch_icon_in_background(path: &str) -> Option<String> {
     };
 
     if res.is_some() {
-        if let Ok(mut cache) = MEM_ICON_CACHE.write() {
-            cache.insert(
-                path.to_string(),
-                IconCacheEntry {
-                    path: res.clone(),
-                    failed_at: None,
-                },
-            );
-        }
+        insert_mem_icon_cache(
+            path.to_string(),
+            IconCacheEntry {
+                path: res.clone(),
+                failed_at: None,
+            },
+        );
     }
 
     res

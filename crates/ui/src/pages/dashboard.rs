@@ -14,23 +14,17 @@ pub fn render_dashboard_content(
         .map(|list| list.0.clone())
         .unwrap_or_default();
 
+    let ui_state = cx.try_global::<widget_core::UIState>();
+    let app_config = cx.try_global::<widget_core::AppConfig>();
+
     let plugins_info: Vec<_> = plugin_list
         .iter()
         .map(|meta| {
-            let loaded = cx
-                .try_global::<widget_core::UIState>()
-                .is_none_or(|s| s.is_plugin_loaded(&meta.id));
-            let enabled = cx
-                .try_global::<widget_core::UIState>()
-                .is_none_or(|s| s.is_plugin_enabled(&meta.id));
-            let top = cx
-                .try_global::<widget_core::AppConfig>()
-                .and_then(|c| c.plugins.get(meta.id.as_ref()))
-                .is_some_and(|p| p.always_on_top);
-            let pass = cx
-                .try_global::<widget_core::AppConfig>()
-                .and_then(|c| c.plugins.get(meta.id.as_ref()))
-                .is_some_and(|p| p.mouse_passthrough);
+            let loaded = ui_state.is_none_or(|s| s.is_plugin_loaded(&meta.id));
+            let enabled = ui_state.is_none_or(|s| s.is_plugin_enabled(&meta.id));
+            let plugin_cfg = app_config.and_then(|c| c.plugins.get(meta.id.as_ref()));
+            let top = plugin_cfg.is_some_and(|p| p.always_on_top);
+            let pass = plugin_cfg.is_some_and(|p| p.mouse_passthrough);
             let estimated_memory = meta.estimated_memory;
 
             (meta.clone(), loaded, enabled, top, pass, estimated_memory)

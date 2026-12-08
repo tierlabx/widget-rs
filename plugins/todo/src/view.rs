@@ -16,7 +16,7 @@ pub struct TodoWidget {
     pub(crate) editing_idx: Option<usize>,
     pub(crate) edit_input: Entity<InputState>,
     _edit_input_sub: gpui::Subscription,
-    tag_name_input: Entity<InputState>,
+    tag_name_input: Option<Entity<InputState>>,
     pub(crate) expanded_idx: Option<usize>,
     show_completed: bool,
     scroll_handle: ScrollHandle,
@@ -91,8 +91,6 @@ impl TodoWidget {
                 }
             },
         );
-        let tag_name_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("输入分类名称..."));
         let reload_sub = cx.observe_global::<crate::TodoDataReloadTrigger>(|this, cx| {
             let should_reload = cx
                 .try_global::<crate::TodoDataReloadTrigger>()
@@ -114,7 +112,7 @@ impl TodoWidget {
             editing_idx: None,
             edit_input,
             _edit_input_sub: edit_input_sub,
-            tag_name_input,
+            tag_name_input: None,
             expanded_idx: None,
             show_completed: false,
             scroll_handle: ScrollHandle::new(),
@@ -153,28 +151,41 @@ impl TodoWidget {
         cx.notify();
     }
 
+    fn ensure_tag_name_input(
+        &mut self,
+        initial_value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(input) = &self.tag_name_input {
+            input.update(cx, |state, cx| {
+                state.set_value(initial_value, window, cx);
+            });
+        } else {
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(initial_value)
+                    .placeholder("输入分类名称...")
+            });
+            self.tag_name_input = Some(input);
+        }
+    }
+
     fn open_tag_edit(&mut self, tag: &TodoTag, window: &mut Window, cx: &mut Context<Self>) {
-        let name = tag.name.clone();
-        self.tag_name_input.update(cx, |state, cx| {
-            state.set_value(name, window, cx);
-        });
+        self.ensure_tag_name_input(tag.name.clone(), window, cx);
         self.tag_modal = Some(TagModalState::new_edit(tag));
         cx.notify();
     }
 
     fn open_tag_create(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.tag_name_input.update(cx, |state, cx| {
-            state.set_value("新分类", window, cx);
-        });
+        self.ensure_tag_name_input("新分类".to_string(), window, cx);
         self.tag_modal = Some(TagModalState::new_create());
         cx.notify();
     }
 
     fn close_tag_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.tag_modal = None;
-        self.tag_name_input.update(cx, |state, cx| {
-            state.set_value("", window, cx);
-        });
+        self.tag_name_input = None;
         window.blur(cx);
         cx.notify();
     }
@@ -291,49 +302,52 @@ impl Render for TodoWidget {
                 cx,
             ))
             // ── 弹窗浮层（标签新建/编辑） ─────────────────────────
-            .when_some(self.tag_modal.as_ref(), |d: Div, modal| {
-                d.child(render_tag_modal(
-                    TagModalProps {
-                        modal,
-                        name_input: &self.tag_name_input,
-                        can_delete: can_delete_tag,
-                    },
-                    |this, _, cx, color_idx| {
-                        if let Some(m) = &mut this.tag_modal {
-                            m.selected_color = color_idx;
-                            cx.notify();
-                        }
-                    },
-                    |this, window, cx, name, color_idx| {
-                        if let Some(m) = &this.tag_modal {
-                            let mut created = false;
-                            match &m.mode {
-                                TagModalMode::Create => {
-                                    let new_id = this.data.add_tag(name, color_idx);
-                                    this.data.active_tag_id = new_id;
-                                    created = true;
+            .when_some(
+                self.tag_modal.as_ref().zip(self.tag_name_input.as_ref()),
+                |d: Div, (modal, name_input)| {
+                    d.child(render_tag_modal(
+                        TagModalProps {
+                            modal,
+                            name_input,
+                            can_delete: can_delete_tag,
+                        },
+                        |this, _, cx, color_idx| {
+                            if let Some(m) = &mut this.tag_modal {
+                                m.selected_color = color_idx;
+                                cx.notify();
+                            }
+                        },
+                        |this, window, cx, name, color_idx| {
+                            if let Some(m) = &this.tag_modal {
+                                let mut created = false;
+                                match &m.mode {
+                                    TagModalMode::Create => {
+                                        let new_id = this.data.add_tag(name, color_idx);
+                                        this.data.active_tag_id = new_id;
+                                        created = true;
+                                    }
+                                    TagModalMode::Edit { tag_id } => {
+                                        this.data.update_tag(tag_id, name, color_idx);
+                                    }
                                 }
-                                TagModalMode::Edit { tag_id } => {
-                                    this.data.update_tag(tag_id, name, color_idx);
+                                TodoModel::save(&this.data, cx);
+                                if created {
+                                    this.sidebar_scroll_handle.scroll_to_bottom();
                                 }
                             }
+                            this.close_tag_modal(window, cx);
+                        },
+                        |this, window, cx, tag_id| {
+                            this.data.delete_tag_and_migrate(&tag_id);
                             TodoModel::save(&this.data, cx);
-                            if created {
-                                this.sidebar_scroll_handle.scroll_to_bottom();
-                            }
-                        }
-                        this.close_tag_modal(window, cx);
-                    },
-                    |this, window, cx, tag_id| {
-                        this.data.delete_tag_and_migrate(&tag_id);
-                        TodoModel::save(&this.data, cx);
-                        this.close_tag_modal(window, cx);
-                    },
-                    |this, window, cx| {
-                        this.close_tag_modal(window, cx);
-                    },
-                    cx,
-                ))
-            })
+                            this.close_tag_modal(window, cx);
+                        },
+                        |this, window, cx| {
+                            this.close_tag_modal(window, cx);
+                        },
+                        cx,
+                    ))
+                },
+            )
     }
 }

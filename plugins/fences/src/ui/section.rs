@@ -19,8 +19,8 @@ pub fn render_category_section(
     let is_fully_collapsed = progress <= 0.001;
     let is_fully_expanded = progress >= 0.999;
     let cat_name = cat.name.clone();
-    let items_count = cat.items.len();
-    let cat_items = cat.items.clone();
+    let cat_items = &cat.items;
+    let items_count = cat_items.len();
 
     let (section_icon, section_accent) = match cat_idx {
         0 => (IconName::WindowMaximize, rgb(0x56ccf2)), // 程序与网址：冰川青

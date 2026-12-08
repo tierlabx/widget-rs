@@ -4,29 +4,56 @@ use crate::model::{FenceItem, FencesModel};
 use crate::system::icon::warm_or_fetch_icon_in_background;
 use crate::ui::FencesWidget;
 
-/// 并发在后台预热提取图标或抓取网站 Favicon，每完成一个即增量触发视图刷新
+/// 在单后台批处理任务中预热提取图标或抓取网站 Favicon，批量节流触发视图刷新
 pub(crate) fn spawn_icon_warming(paths: Vec<String>, cx: &mut Context<FencesWidget>) {
-    for path in paths {
-        let entity_weak = cx.weak_entity();
-        let app_cx: &mut App = cx;
-        app_cx
-            .spawn(async move |async_cx| {
+    if paths.is_empty() {
+        return;
+    }
+    let entity_weak = cx.weak_entity();
+    let app_cx: &mut App = cx;
+    app_cx
+        .spawn(async move |async_cx| {
+            let mut batch_hits = 0usize;
+            for path in paths {
                 let fetched = async_cx
                     .background_executor()
                     .spawn(async move { warm_or_fetch_icon_in_background(&path) })
                     .await;
                 if fetched.is_some() {
-                    async_cx.update(|cx| {
-                        if let Some(entity) = entity_weak.upgrade() {
-                            entity.update(cx, |_, cx| {
-                                cx.notify();
-                            });
+                    batch_hits += 1;
+                    if batch_hits >= 6 {
+                        batch_hits = 0;
+                        let alive = async_cx.update(|cx| {
+                            if let Some(entity) = entity_weak.upgrade() {
+                                entity.update(cx, |_, cx| cx.notify());
+                                true
+                            } else {
+                                false
+                            }
+                        });
+                        if !alive {
+                            return;
                         }
-                    });
+                    }
                 }
-            })
-            .detach();
-    }
+            }
+
+            if batch_hits > 0 {
+                async_cx.update(|cx| {
+                    if let Some(entity) = entity_weak.upgrade() {
+                        entity.update(cx, |_, cx| cx.notify());
+                    }
+                });
+            }
+
+            async_cx
+                .background_executor()
+                .spawn(async move {
+                    widget_core::trim_process_memory();
+                })
+                .await;
+        })
+        .detach();
 }
 
 /// 处理外部文件/文件夹/快捷方式拖入桌面收纳的分类入库逻辑

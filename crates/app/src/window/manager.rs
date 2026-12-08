@@ -34,8 +34,8 @@ fn schedule_memory_trim(cx: &App, delay_ms: u64) {
 }
 
 impl WindowManager {
-    /// 初始化窗口管理器并在非静默启动时按需创建主控制面板窗口
-    pub fn init(cx: &mut App) {
+    /// 初始化窗口管理器并在非静默启动或显式指定打开面板时创建主控制面板窗口
+    pub fn init(cx: &mut App, force_open_panel: bool) {
         let mut plugin_loaded = std::collections::HashMap::new();
         let mut plugin_enabled = std::collections::HashMap::new();
 
@@ -64,7 +64,7 @@ impl WindowManager {
             is_visible: false,
         });
 
-        if !silent_start {
+        if !silent_start || force_open_panel {
             Self::open_main_window(cx);
         }
     }
@@ -136,8 +136,10 @@ impl WindowManager {
                 cx.update_global::<widget_core::UIState, _>(|s, _| {
                     s.is_visible = false;
                 });
+                widget_ui::release_idle_ui_caches(cx);
                 crate::lifecycle::wake_tray_loop();
-                schedule_memory_trim(cx, 200);
+                schedule_memory_trim(cx, 250);
+                schedule_memory_trim(cx, 1200);
                 true
             });
             let view = cx.new(|_| MainWindow::new());
@@ -190,9 +192,10 @@ impl WindowManager {
                 win.remove_window();
             });
         }
+        widget_ui::release_idle_ui_caches(cx);
         crate::lifecycle::wake_tray_loop();
-        cx.refresh_windows();
-        schedule_memory_trim(cx, 200);
+        schedule_memory_trim(cx, 250);
+        schedule_memory_trim(cx, 1200);
     }
 
     /// 切换主控制面板：可见时真销毁释放资源，关闭或最小化时打开/恢复

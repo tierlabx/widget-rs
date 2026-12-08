@@ -69,7 +69,7 @@ pub fn spawn_todo_timer(
                 .timer(Duration::from_secs(sleep_secs))
                 .await;
 
-            let mut next_sleep_secs = 15u64;
+            let mut next_sleep_secs = 60u64;
             let is_active = async_cx.update(|cx| {
                 this_weak
                     .update(cx, |this, cx| {

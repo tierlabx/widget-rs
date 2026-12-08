@@ -1,4 +1,4 @@
-use crate::update::{MainWindowUpdateBridge, UpdateStatus};
+use crate::update::UpdateStatus;
 use gpui::*;
 use gpui_component::IconName;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -76,15 +76,8 @@ pub(super) fn render_modal_titlebar(status: &UpdateStatus) -> impl IntoElement {
                 .text_color(rgb(0x8b949e))
                 .cursor_pointer()
                 .id("close-update-window-btn")
-                .on_click(|_, win, cx| {
-                    win.remove_window();
-                    cx.update_global::<MainWindowUpdateBridge, _>(|bridge, _| {
-                        bridge.dismissed = true;
-                        bridge.update_window = None;
-                    });
-                    cx.defer(|_| {
-                        widget_core::trim_process_memory();
-                    });
+                .on_click(|_, _, cx| {
+                    cx.defer(crate::update::close_update_window);
                 })
                 .child(gpui_component::Icon::new(IconName::Close)),
         )

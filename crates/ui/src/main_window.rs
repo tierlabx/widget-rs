@@ -60,7 +60,7 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.settings_search_input.is_none() {
+        if self.nav_page == NavPage::Settings && self.settings_search_input.is_none() {
             let input = cx.new(|cx| InputState::new(window, cx).placeholder("搜索设置..."));
             cx.subscribe(
                 &input,
@@ -130,11 +130,12 @@ impl Render for MainWindow {
             return div().bg(rgba(0x00000000)).into_any_element();
         }
 
-        if nav_page == NavPage::Settings
-            && settings_tab == SettingsTab::Logs
-            && self.logs_snapshot.is_none()
-        {
-            self.logs_snapshot = Some(crate::pages::settings::logs::collect_logs_snapshot());
+        if nav_page == NavPage::Settings && settings_tab == SettingsTab::Logs {
+            if self.logs_snapshot.is_none() {
+                self.logs_snapshot = Some(crate::pages::settings::logs::collect_logs_snapshot());
+            }
+        } else if self.logs_snapshot.is_some() {
+            self.logs_snapshot = None;
         }
 
         let root = div()

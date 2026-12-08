@@ -51,4 +51,22 @@ mod tests {
         model.postpone();
         assert_eq!(model.stats.breaks_postponed, initial_postponed + 1);
     }
+
+    #[test]
+    fn test_stretchly_stats_ensure_today_resets_and_preserves() {
+        let mut stats = crate::model::StretchlyStats {
+            date: "1999-01-01".to_string(),
+            mini_breaks_done: 5,
+            focus_minutes: 42,
+            ..Default::default()
+        };
+        stats.ensure_today();
+        assert_ne!(stats.date, "1999-01-01");
+        assert_eq!(stats.mini_breaks_done, 0);
+        assert_eq!(stats.focus_minutes, 0);
+
+        stats.mini_breaks_done = 3;
+        stats.ensure_today();
+        assert_eq!(stats.mini_breaks_done, 3);
+    }
 }

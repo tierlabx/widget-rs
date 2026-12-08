@@ -1,6 +1,7 @@
+use crate::http::{http_get_text, HttpTimeouts};
 use crate::marketplace::schema::{parse_marketplace_json, MarketplaceCache, MarketplacePlugin};
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 官方插件市场索引候选源（GitHub Raw 主源 + jsDelivr 国内加速镜像）
 pub const DEFAULT_MARKETPLACE_URLS: &[&str] = &[
@@ -151,21 +152,15 @@ pub fn fetch_raw_index(url: &str) -> anyhow::Result<String> {
         return Ok(std::fs::read_to_string(local_path)?);
     }
 
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(8)))
-        .timeout_global(Some(Duration::from_secs(12)))
-        .build()
-        .into();
-
     let user_agent = format!("widget-rs-marketplace/{}", env!("CARGO_PKG_VERSION"));
-    let mut resp = agent
-        .get(url)
-        .header("User-Agent", &user_agent)
-        .header("Accept", "application/json")
-        .call()?;
-
-    let body = resp.body_mut().read_to_string()?;
-    Ok(body)
+    http_get_text(
+        url,
+        &[
+            ("User-Agent", user_agent.as_str()),
+            ("Accept", "application/json"),
+        ],
+        HttpTimeouts::from_secs(8, 12),
+    )
 }
 
 /// 解析 `file://` URL 或直接存在的本地文件路径，方便开发测试

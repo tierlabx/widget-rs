@@ -1,6 +1,6 @@
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use gpui_component::input::{Input, InputEvent, InputState};
+use gpui_component::input::{Input, InputState};
 
 use crate::layout::page_header;
 use crate::marketplace::fetch_marketplace_index;
@@ -31,6 +31,7 @@ pub fn render_widgets_content(
         .as_ref()
         .map(|input| input.read(cx).value().trim().to_string())
         .unwrap_or_default();
+    let query_lower = query.to_lowercase();
 
     let total_count = items.len();
     let market_count = items.iter().filter(|i| i.marketplace.is_some()).count();
@@ -48,7 +49,7 @@ pub fn render_widgets_content(
             WidgetsFilter::Installed => item.is_installed_locally,
             WidgetsFilter::External => item.is_registered_locally && item.is_external,
         })
-        .filter(|item| matches_search(item, &query))
+        .filter(|item| matches_search(item, &query_lower))
         .collect();
 
     let mut elements = vec![
@@ -115,22 +116,10 @@ fn render_search_box(
 ) -> impl IntoElement {
     let search_clone = search_input.clone();
     let clear_handler = cx.listener(move |this, _: &ClickEvent, window, cx| {
-        if this.widgets_search_input.is_some() {
-            let new_input = cx
-                .new(|cx| InputState::new(window, cx).placeholder("搜索小部件名称、作者或标签..."));
-            cx.subscribe(
-                &new_input,
-                |_this: &mut crate::main_window::MainWindow,
-                 _input: Entity<InputState>,
-                 event: &InputEvent,
-                 cx| {
-                    if let InputEvent::Change = event {
-                        cx.notify();
-                    }
-                },
-            )
-            .detach();
-            this.widgets_search_input = Some(new_input);
+        if let Some(input) = &this.widgets_search_input {
+            input.update(cx, |state, cx| {
+                state.set_value("", window, cx);
+            });
             cx.notify();
         }
     });

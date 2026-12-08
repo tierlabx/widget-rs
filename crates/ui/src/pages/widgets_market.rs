@@ -140,17 +140,19 @@ pub fn build_catalog_items(cx: &App) -> Vec<WidgetCatalogItem> {
     items
 }
 
-/// 判断条目是否匹配搜索关键词（名称、ID、作者、描述或标签）
-pub fn matches_search(item: &WidgetCatalogItem, query: &str) -> bool {
-    if query.is_empty() {
+/// 判断条目是否匹配已小写的搜索关键词（名称、ID、作者、描述或标签）
+pub fn matches_search(item: &WidgetCatalogItem, query_lower: &str) -> bool {
+    if query_lower.is_empty() {
         return true;
     }
-    let q = query.to_lowercase();
-    item.name.to_lowercase().contains(&q)
-        || item.id.to_lowercase().contains(&q)
-        || item.author.to_lowercase().contains(&q)
-        || item.description.to_lowercase().contains(&q)
-        || item.tags.iter().any(|t| t.to_lowercase().contains(&q))
+    item.name.to_lowercase().contains(query_lower)
+        || item.id.to_lowercase().contains(query_lower)
+        || item.author.to_lowercase().contains(query_lower)
+        || item.description.to_lowercase().contains(query_lower)
+        || item
+            .tags
+            .iter()
+            .any(|t| t.to_lowercase().contains(query_lower))
 }
 
 /// 渲染市场索引连接状态与操作结果提示条

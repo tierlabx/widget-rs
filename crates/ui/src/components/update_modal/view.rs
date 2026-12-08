@@ -134,12 +134,8 @@ fn render_available_content(url: &str, notes: &str, is_installer: bool) -> AnyEl
                 .child(
                     Button::new("update-modal-later", "稍后提醒")
                         .variant(ButtonVariant::Ghost)
-                        .on_click(|_, win, cx| {
-                            win.remove_window();
-                            cx.update_global::<MainWindowUpdateBridge, _>(|bridge, _| {
-                                bridge.dismissed = true;
-                                bridge.update_window = None;
-                            });
+                        .on_click(|_, _, cx| {
+                            cx.defer(crate::update::close_update_window);
                         }),
                 )
                 .child(
@@ -211,12 +207,8 @@ fn render_downloading_content(percent: u8) -> AnyElement {
                 .child(
                     Button::new("update-modal-hide", "后台下载")
                         .variant(ButtonVariant::Ghost)
-                        .on_click(|_, win, cx| {
-                            win.remove_window();
-                            cx.update_global::<MainWindowUpdateBridge, _>(|bridge, _| {
-                                bridge.dismissed = true;
-                                bridge.update_window = None;
-                            });
+                        .on_click(|_, _, cx| {
+                            cx.defer(crate::update::close_update_window);
                         }),
                 ),
         )
@@ -261,12 +253,8 @@ fn render_ready_content(new_exe_path: &std::path::Path, is_installer: bool) -> A
                 .child(
                     Button::new("update-modal-install-later", "稍后重启")
                         .variant(ButtonVariant::Ghost)
-                        .on_click(|_, win, cx| {
-                            win.remove_window();
-                            cx.update_global::<MainWindowUpdateBridge, _>(|bridge, _| {
-                                bridge.dismissed = true;
-                                bridge.update_window = None;
-                            });
+                        .on_click(|_, _, cx| {
+                            cx.defer(crate::update::close_update_window);
                         }),
                 )
                 .child(
@@ -307,12 +295,8 @@ fn render_error_content(err: &str) -> AnyElement {
             div().flex().justify_end().child(
                 Button::new("update-modal-close-err", "关闭")
                     .variant(ButtonVariant::Ghost)
-                    .on_click(|_, win, cx| {
-                        win.remove_window();
-                        cx.update_global::<MainWindowUpdateBridge, _>(|bridge, _| {
-                            bridge.dismissed = true;
-                            bridge.update_window = None;
-                        });
+                    .on_click(|_, _, cx| {
+                        cx.defer(crate::update::close_update_window);
                     }),
             ),
         )

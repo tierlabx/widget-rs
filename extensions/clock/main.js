@@ -63,14 +63,15 @@ export default class Clock extends View {
     this.tempRange = "";
     this.forecast = [];
     this.isRefreshing = false;
-    /** @type {{ codeToName: Record<string, string>, nameToCode: Record<string, string> } | null} */
-    this.cityCache = null;
+    /** @type {{ key: string, adcode: string, city: string } | null} */
+    this.resolvedLocation = null;
 
     this.updateTime();
 
     this.timer = cx.timer.every(1000, () => {
-      this.updateTime();
-      cx.notify();
+      if (this.updateTime()) {
+        cx.notify();
+      }
     });
 
     cx.spawn(async (taskCx) => {
@@ -90,15 +91,33 @@ export default class Clock extends View {
     const now = new Date();
     const pad = (n) => String(n).padStart(2, "0");
     const h = now.getHours();
-    this.hours = pad(h);
-    this.minutes = pad(now.getMinutes());
-    this.seconds = `${pad(now.getSeconds())}s`;
-    this.ampm = h >= 12 ? "PM" : "AM";
-    this.colonVisible = now.getSeconds() % 2 === 0;
+    const nextHours = pad(h);
+    const nextMinutes = pad(now.getMinutes());
+    const nextSeconds = `${pad(now.getSeconds())}s`;
+    const nextAmpm = h >= 12 ? "PM" : "AM";
+    const nextColonVisible = now.getSeconds() % 2 === 0;
 
     const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-    this.weekday = weekdays[now.getDay()];
-    this.monthDay = `${pad(now.getMonth() + 1)}/${pad(now.getDate())}`;
+    const nextWeekday = weekdays[now.getDay()];
+    const nextMonthDay = `${pad(now.getMonth() + 1)}/${pad(now.getDate())}`;
+
+    const changed =
+      this.hours !== nextHours ||
+      this.minutes !== nextMinutes ||
+      this.seconds !== nextSeconds ||
+      this.ampm !== nextAmpm ||
+      this.colonVisible !== nextColonVisible ||
+      this.weekday !== nextWeekday ||
+      this.monthDay !== nextMonthDay;
+
+    this.hours = nextHours;
+    this.minutes = nextMinutes;
+    this.seconds = nextSeconds;
+    this.ampm = nextAmpm;
+    this.colonVisible = nextColonVisible;
+    this.weekday = nextWeekday;
+    this.monthDay = nextMonthDay;
+    return changed;
   }
 
   /**
@@ -113,10 +132,9 @@ export default class Clock extends View {
   }
 
   /**
-   * 加载并缓存高德全量城市编码表（UTF-8）
+   * 临时加载高德全量城市编码表（仅按需解析单城市后即释放，不在实例内常驻保留）
    */
   async loadCityList() {
-    if (this.cityCache) return this.cityCache;
     const codeToName = {
       "110000": "北京",
       "310000": "上海",
@@ -148,8 +166,6 @@ export default class Clock extends View {
             if (norm) nameToCode[norm] = code;
           }
         }
-        this.cityCache = { codeToName, nameToCode };
-        return this.cityCache;
       }
     } catch (err) {
       console.error("[时钟插件] 加载高德城市表失败:", err);
@@ -206,23 +222,37 @@ export default class Clock extends View {
   }
 
   /**
-   * 将配置项 location 解析为 { adcode, city }
+   * 将配置项 location 解析为 { adcode, city }（按配置值缓存单城市结果，释放全量城市表）
    */
   async resolveTargetLocation(location) {
-    const cityMap = await this.loadCityList();
     const raw = String(location || "auto").trim();
+    const cacheKey = raw === "" ? "auto" : raw.toLowerCase();
+    if (this.resolvedLocation && this.resolvedLocation.key === cacheKey) {
+      return {
+        adcode: this.resolvedLocation.adcode,
+        city: this.resolvedLocation.city,
+      };
+    }
+
+    const cityMap = await this.loadCityList();
+    let resolved;
 
     if (/^\d{6}$/.test(raw)) {
-      return { adcode: raw, city: cityMap.codeToName[raw] || "" };
-    }
-    if (raw !== "" && raw.toLowerCase() !== "auto") {
+      resolved = { adcode: raw, city: cityMap.codeToName[raw] || "" };
+    } else if (raw !== "" && cacheKey !== "auto") {
       const norm = this.normalizeCityName(raw);
       const matched = cityMap.nameToCode[raw] || cityMap.nameToCode[norm];
       if (matched) {
-        return { adcode: matched, city: cityMap.codeToName[matched] || norm };
+        resolved = { adcode: matched, city: cityMap.codeToName[matched] || norm };
+      } else {
+        resolved = await this.detectAutoAdcode(cityMap);
       }
+    } else {
+      resolved = await this.detectAutoAdcode(cityMap);
     }
-    return this.detectAutoAdcode(cityMap);
+
+    this.resolvedLocation = { key: cacheKey, ...resolved };
+    return resolved;
   }
 
   /**
@@ -300,7 +330,7 @@ export default class Clock extends View {
           h_flex().items_center()
             .child(div().text_size(34).font_bold().text_color("#f5f8fc").child(this.hours))
             .child(div().text_size(26).font_bold().text_color("#a8b8cc")
-              .opacity(this.colonVisible ? 1.0 : 0.25).transition("opacity", 350).mx(1).child(":"))
+              .opacity(this.colonVisible ? 1.0 : 0.25).mx(1).child(":"))
             .child(div().text_size(34).font_bold().text_color("#f5f8fc").child(this.minutes))
             .child(div().ml(4).mb(14).px(4).py(1).rounded(4).bg("#ffffff14")
               .border(1).border_color("#ffffff1e").text_size(9).font_bold().text_color("#cbd5e1").child(this.ampm))
@@ -311,7 +341,7 @@ export default class Clock extends View {
             .child(div().text_size(10).text_color("#cbd5e1").child(this.monthDay))
             .child(
               h_flex().px(4).py(1).gap(3).rounded(4).bg("#3ed69a20").border(1).border_color("#3ed69a4a").items_center()
-                .child(div().size(4).rounded(99).bg("#3ed69a").opacity(this.colonVisible ? 1.0 : 0.35).transition("opacity", 300))
+                .child(div().size(4).rounded(99).bg("#3ed69a").opacity(this.colonVisible ? 1.0 : 0.35))
                 .child(div().text_size(10).font_bold().text_color("#3ed69a").child(this.seconds))
             )
         )

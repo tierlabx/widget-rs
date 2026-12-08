@@ -9,8 +9,9 @@
 param(
     [string]$ExePath = "",
     [switch]$RunRustBench,
+    [bool]$OpenPanel = $true,
     [int]$WarmupSeconds = 5,
-    [int]$AfterCloseSeconds = 3
+    [int]$AfterCloseSeconds = 4
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,15 +70,24 @@ if ($RunRustBench) {
     }
 }
 
-Write-Output "=== 内存实测目标: $ExePath ==="
+$exeSizeMB = [math]::Round((Get-Item $ExePath).Length / 1MB, 2)
+Write-Output ("=== 内存实测目标: {0} ({1} MB, OpenPanel={2}) ===" -f $ExePath, $exeSizeMB, $OpenPanel)
 $tmpOut = Join-Path ([System.IO.Path]::GetTempPath()) ("widget_rs_bench_out_{0}.log" -f $PID)
 $tmpErr = Join-Path ([System.IO.Path]::GetTempPath()) ("widget_rs_bench_err_{0}.log" -f $PID)
 Remove-Item $tmpOut, $tmpErr -ErrorAction SilentlyContinue
 
 $proc = $null
 try {
-    $proc = Start-Process -FilePath $ExePath -PassThru `
-        -RedirectStandardOutput $tmpOut -RedirectStandardError $tmpErr
+    $startParams = @{
+        FilePath               = $ExePath
+        PassThru               = $true
+        RedirectStandardOutput = $tmpOut
+        RedirectStandardError  = $tmpErr
+    }
+    if ($OpenPanel) {
+        $startParams["ArgumentList"] = @("--open-panel")
+    }
+    $proc = Start-Process @startParams
 
     Start-Sleep -Seconds $WarmupSeconds
     if ($proc.HasExited) {
@@ -98,7 +108,7 @@ try {
 
     $results = New-Object System.Collections.Generic.List[object]
     $results.Add([PSCustomObject]@{
-        Stage           = "阶段1: 冷启动稳态 (含控制面板)"
+        Stage           = if ($mainHwnd -ne [IntPtr]::Zero) { "阶段1: 冷启动稳态 (含控制面板)" } else { "阶段1: 静默启动稳态" }
         PrivateWS_MB    = $stage1.PrivateWS_MB
         TotalWS_MB      = $stage1.TotalWS_MB
         PrivateBytes_MB = $stage1.PrivateBytes_MB
@@ -128,8 +138,12 @@ try {
             Handles         = $stage2.Handles
             MainWindowAlive = $stillValid
         })
+
+        $wsDelta = [math]::Round($stage1.PrivateWS_MB - $stage2.PrivateWS_MB, 2)
+        $pbDelta = [math]::Round($stage1.PrivateBytes_MB - $stage2.PrivateBytes_MB, 2)
+        Write-Output ("`n[对比] 关闭控制面板后变化: PrivateWS -{0} MB, PrivateBytes -{1} MB" -f $wsDelta, $pbDelta)
     } else {
-        Write-Warning "未在标准输出中检测到主窗口 HWND（可能处于静默启动模式），跳过阶段 2 WM_CLOSE 测试。"
+        Write-Warning "未检测到主窗口 HWND（静默启动模式），跳过阶段 2 WM_CLOSE 测试。"
     }
 
     Write-Output ""

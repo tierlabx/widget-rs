@@ -1,4 +1,5 @@
 mod callbacks;
+pub mod http;
 pub mod js_plugin;
 pub mod marketplace;
 pub mod monitor;
@@ -19,9 +20,9 @@ pub use monitor::{
 };
 
 pub use paths::{
-    get_all_extension_dirs, get_app_icon_path, get_cache_dir, get_data_dir,
-    get_downloads_cache_dir, get_extensions_dir, get_log_dir, get_marketplace_cache_path,
-    get_project_dirs, invalidate_extension_dirs_cache,
+    extension_dirs_generation, get_all_extension_dirs, get_app_icon_path, get_cache_dir,
+    get_data_dir, get_downloads_cache_dir, get_extensions_dir, get_log_dir,
+    get_marketplace_cache_path, get_project_dirs, invalidate_extension_dirs_cache,
 };
 pub use settings_window::{
     default_settings_window_options, render_settings_shell, render_settings_titlebar,

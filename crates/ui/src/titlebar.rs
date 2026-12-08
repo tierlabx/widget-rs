@@ -87,6 +87,7 @@ pub fn render_titlebar(
                         .id("max-btn")
                         .hover(|s| s.bg(rgba(0xffffff1a)))
                         .on_click(move |_, win, cx| {
+                            let main_win_handle = gpui::Window::window_handle(win);
                             let mut hwnd_opt = None;
                             if let Ok(h) = win.window_handle() {
                                 if let RawWindowHandle::Win32(h) = h.as_raw() {
@@ -117,13 +118,15 @@ pub fn render_titlebar(
                             let app_cx: &mut gpui::App = cx;
                             app_cx
                                 .spawn(async move |async_cx| {
-                                    for _ in 0..6 {
+                                    for delay_ms in [80u64, 120u64] {
                                         async_cx
                                             .background_executor()
-                                            .timer(std::time::Duration::from_millis(50))
+                                            .timer(std::time::Duration::from_millis(delay_ms))
                                             .await;
                                         async_cx.update(|cx| {
-                                            cx.refresh_windows();
+                                            let _ = main_win_handle.update(cx, |_, win, _| {
+                                                win.refresh();
+                                            });
                                         });
                                     }
                                     if let Some(hwnd) = hwnd_opt {

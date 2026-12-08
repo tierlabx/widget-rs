@@ -46,6 +46,23 @@ enum InstallTaskEvent {
     Finished(Result<PathBuf, String>),
 }
 
+/// 主窗口销毁后释放市场远端条目与提示缓存（下次打开市场页将毫秒级命中 12h 本地磁盘缓存）
+pub(crate) fn release_idle_cache(cx: &mut App) {
+    if cx.try_global::<MarketplaceBridge>().is_some() {
+        cx.update_global::<MarketplaceBridge, _>(|bridge, _| {
+            if bridge.install_tasks.is_empty()
+                && matches!(
+                    bridge.index_status,
+                    MarketplaceIndexStatus::Loaded { .. } | MarketplaceIndexStatus::Error(_)
+                )
+            {
+                bridge.index_status = MarketplaceIndexStatus::Idle;
+                bridge.notice = None;
+            }
+        });
+    }
+}
+
 /// 仅在索引尚处于 Idle 时自动拉取市场列表（进入小部件库页面时调用）
 pub fn ensure_marketplace_loaded(cx: &mut App) {
     let should_load = cx
@@ -83,7 +100,9 @@ pub fn fetch_marketplace_index(force_refresh: bool, cx: &mut App) {
                     } else {
                         Some(custom_url.as_str())
                     };
-                    fetch_index(custom, force_refresh)
+                    let res = fetch_index(custom, force_refresh);
+                    widget_core::trim_process_memory();
+                    res
                 })
                 .await;
 
@@ -177,26 +196,20 @@ pub fn install_marketplace_plugin(plugin: MarketplacePlugin, is_update: bool, cx
                 .map_err(|e| e.to_string());
 
             let _ = tx.send(InstallTaskEvent::Finished(outcome));
+            widget_core::trim_process_memory();
         })
         .detach();
 
-    // 前台主线程消费进度并执行最终热加载
+    // 前台主线程合并排空进度并执行最终热加载
     let pid_for_fg = plugin_id.clone();
     cx.foreground_executor()
         .spawn(async move {
-            let mut finished: Option<Result<PathBuf, String>> = None;
             loop {
+                let mut latest_progress: Option<PluginInstallStatus> = None;
+                let mut finished: Option<Result<PathBuf, String>> = None;
                 while let Ok(evt) = rx.try_recv() {
                     match evt {
-                        InstallTaskEvent::Progress(status) => {
-                            let pid = pid_for_fg.clone();
-                            async_cx.update(|cx| {
-                                cx.update_global::<MarketplaceBridge, _>(|bridge, _| {
-                                    bridge.install_tasks.insert(pid, status);
-                                });
-                                cx.refresh_windows();
-                            });
-                        }
+                        InstallTaskEvent::Progress(status) => latest_progress = Some(status),
                         InstallTaskEvent::Finished(res) => {
                             finished = Some(res);
                             break;
@@ -248,9 +261,19 @@ pub fn install_marketplace_plugin(plugin: MarketplacePlugin, is_update: bool, cx
                     break;
                 }
 
+                if let Some(status) = latest_progress {
+                    let pid = pid_for_fg.clone();
+                    async_cx.update(|cx| {
+                        cx.update_global::<MarketplaceBridge, _>(|bridge, _| {
+                            bridge.install_tasks.insert(pid, status);
+                        });
+                        cx.refresh_windows();
+                    });
+                }
+
                 async_cx
                     .background_executor()
-                    .timer(std::time::Duration::from_millis(60))
+                    .timer(std::time::Duration::from_millis(80))
                     .await;
             }
         })

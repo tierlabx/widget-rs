@@ -1,10 +1,11 @@
+use crate::http::{http_get_stream, HttpTimeouts};
 use crate::js_plugin::JsWidgetManifest;
 use crate::marketplace::client::parse_local_file_url;
 use crate::marketplace::schema::{validate_plugin_id, MarketplacePlugin};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MAX_EXTRACTED_FILES: usize = 1000;
 const MAX_EXTRACTED_TOTAL_BYTES: u64 = 50 * 1024 * 1024;
@@ -81,28 +82,25 @@ where
         }
     }
 
-    let actual_sha256 = match actual_sha256 {
-        Some(hash) => hash,
-        None => {
-            anyhow::bail!(
-                "下载插件包失败（已尝试 {} 个源）: {}",
-                source_count,
-                download_errors.join("；")
-            );
-        }
+    let Some(actual_sha256) = actual_sha256 else {
+        anyhow::bail!(
+            "下载插件包失败（已尝试 {} 个源）: {}",
+            source_count,
+            download_errors.join("；")
+        );
     };
 
     // 2. SHA-256 完整性校验
     on_progress(DownloadProgress::Verifying);
-    if let Some(expected_raw) = plugin.sha256.as_deref() {
-        let expected = expected_raw.trim().to_ascii_lowercase();
-        if !expected.is_empty() && expected != actual_sha256 {
+    if let Some(expected) = plugin
+        .sha256
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+    {
+        if expected != actual_sha256 {
             let _ = std::fs::remove_file(&temp_zip);
-            anyhow::bail!(
-                "SHA-256 校验失败：期望 {}，实际 {}",
-                expected,
-                actual_sha256
-            );
+            anyhow::bail!("SHA-256 校验失败：期望 {expected}，实际 {actual_sha256}");
         }
     }
 
@@ -322,94 +320,68 @@ fn download_to_file<F>(
 where
     F: FnMut(DownloadProgress),
 {
-    if let Some(local_path) = parse_local_file_url(url) {
-        let total = std::fs::metadata(&local_path).ok().map(|m| m.len());
-        let mut src = std::fs::File::open(&local_path)?;
-        let mut dst = std::fs::File::create(dest)?;
-        let digest = copy_with_hash_and_progress(
-            &mut src,
-            &mut dst,
-            total,
-            source_index,
-            source_count,
-            on_progress,
-        )?;
-        return Ok(digest);
-    }
-
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(60)))
-        .build()
-        .into();
-
-    let user_agent = format!("widget-rs-marketplace/{}", env!("CARGO_PKG_VERSION"));
-    let resp = agent.get(url).header("User-Agent", &user_agent).call()?;
-
-    let total: Option<u64> = resp
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.parse::<u64>().ok());
-
-    let mut reader = resp.into_body().into_reader();
     let mut dst = std::fs::File::create(dest)?;
-    copy_with_hash_and_progress(
-        &mut reader,
-        &mut dst,
-        total,
-        source_index,
-        source_count,
-        on_progress,
-    )
-}
-
-fn copy_with_hash_and_progress<R: Read, W: Write, F: FnMut(DownloadProgress)>(
-    reader: &mut R,
-    writer: &mut W,
-    total: Option<u64>,
-    source_index: usize,
-    source_count: usize,
-    on_progress: &mut F,
-) -> anyhow::Result<String> {
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
     let mut downloaded: u64 = 0;
     let mut last_percent: u8 = 0;
 
-    on_progress(DownloadProgress::Downloading {
-        percent: 0,
-        downloaded: 0,
-        total,
-        source_index,
-        source_count,
-    });
+    let mut report = |percent: u8, dl: u64, total: Option<u64>| {
+        on_progress(DownloadProgress::Downloading {
+            percent,
+            downloaded: dl,
+            total,
+            source_index,
+            source_count,
+        });
+    };
 
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
+    if let Some(local_path) = parse_local_file_url(url) {
+        let total = std::fs::metadata(&local_path).ok().map(|m| m.len());
+        report(0, 0, total);
+        let mut src = std::fs::File::open(&local_path)?;
+        let mut buf = [0u8; 64 * 1024];
+        loop {
+            let n = src.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            dst.write_all(&buf[..n])?;
+            hasher.update(&buf[..n]);
+            downloaded = downloaded.saturating_add(n as u64);
+            let percent = calc_percent(downloaded, total);
+            if percent > last_percent || total.is_none() {
+                last_percent = percent;
+                report(percent, downloaded, total);
+            }
         }
-        writer.write_all(&buf[..n])?;
-        hasher.update(&buf[..n]);
-        downloaded = downloaded.saturating_add(n as u64);
-
-        let percent = match total {
-            Some(t) if t > 0 => ((downloaded as f64 / t as f64) * 100.0).min(100.0) as u8,
-            _ => 0,
-        };
-        if percent > last_percent || total.is_none() {
-            last_percent = percent;
-            on_progress(DownloadProgress::Downloading {
-                percent,
-                downloaded,
-                total,
-                source_index,
-                source_count,
-            });
-        }
+    } else {
+        report(0, 0, None);
+        let user_agent = format!("widget-rs-marketplace/{}", env!("CARGO_PKG_VERSION"));
+        http_get_stream(
+            url,
+            &[("User-Agent", user_agent.as_str())],
+            HttpTimeouts::from_secs(10, 60),
+            |chunk, total| {
+                dst.write_all(chunk)?;
+                hasher.update(chunk);
+                downloaded = downloaded.saturating_add(chunk.len() as u64);
+                let percent = calc_percent(downloaded, total);
+                if percent > last_percent || total.is_none() {
+                    last_percent = percent;
+                    report(percent, downloaded, total);
+                }
+                Ok(())
+            },
+        )?;
     }
 
-    writer.flush()?;
+    dst.flush()?;
     Ok(hex::encode(hasher.finalize()))
+}
+
+fn calc_percent(downloaded: u64, total: Option<u64>) -> u8 {
+    match total {
+        Some(t) if t > 0 => ((downloaded as f64 / t as f64) * 100.0).min(100.0) as u8,
+        _ => 0,
+    }
 }

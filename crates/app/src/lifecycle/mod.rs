@@ -238,16 +238,16 @@ pub fn spawn_tray_polling_task(
         let toggle_id = tray_handles.toggle_id;
         let quit_id = tray_handles.quit_id;
 
-        let silent_start = cx.update(|cx| {
-            cx.try_global::<widget_core::AppConfig>()
-                .map(|c| c.silent_start)
-                .unwrap_or(false)
+        let initial_visible = cx.update(|cx| {
+            cx.try_global::<WindowManager>()
+                .is_some_and(|wm| wm.is_visible)
         });
 
         let mut last_click_time = std::time::Instant::now()
             .checked_sub(std::time::Duration::from_secs(10))
             .unwrap_or_else(std::time::Instant::now);
-        let mut last_visible = !silent_start;
+        let mut last_visible = initial_visible;
+        let mut last_idle_trim = std::time::Instant::now();
 
         loop {
             // 1. 处理右键菜单事件（由 event handler 瞬时唤醒）
@@ -320,9 +320,11 @@ pub fn spawn_tray_polling_task(
                     cx.update_global::<widget_core::UIState, _>(|s, _| {
                         s.is_visible = false;
                     });
+                    cx.update(widget_ui::release_idle_ui_caches);
                     last_visible = false;
                     toggle_item.set_text("显示控制面板");
                     widget_core::trim_process_memory();
+                    last_idle_trim = std::time::Instant::now();
                 } else {
                     let actual_visible = unsafe {
                         windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(main_hwnd as _)
@@ -365,10 +367,17 @@ pub fn spawn_tray_polling_task(
                 cx.update(|cx| cx.refresh_windows());
             }
 
-            // 事件驱动瞬时唤醒 + 空闲 1000ms 兜底
+            // 5. 日常无主窗口常驻时，低频定期做一次轻量堆页回收
+            if main_hwnd == 0 && last_idle_trim.elapsed() >= std::time::Duration::from_secs(60) {
+                widget_core::trim_process_memory();
+                last_idle_trim = std::time::Instant::now();
+            }
+
+            // 事件驱动瞬时唤醒 + 自适应空闲兜底（主窗打开 1500ms / 日常托盘常驻 15000ms）
+            let fallback_ms = if main_hwnd != 0 { 1500 } else { 15_000 };
             let mut timer = cx
                 .background_executor()
-                .timer(std::time::Duration::from_millis(1000));
+                .timer(std::time::Duration::from_millis(fallback_ms));
             WaitSignalOrTimer {
                 signal: &signal,
                 timer: Pin::new(&mut timer),

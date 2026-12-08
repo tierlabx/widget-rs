@@ -17,7 +17,15 @@ pub struct Store {
 impl Store {
     /// 创建一个新的 Store 实例，并初始化数据库路径与数据表
     pub fn new() -> Self {
-        let db_path = if let Some(proj_dirs) =
+        let db_path = if let Some(custom_dir) =
+            std::env::var_os("WIDGET_RS_CONFIG_DIR").filter(|v| !v.is_empty())
+        {
+            let config_dir = PathBuf::from(custom_dir);
+            if !config_dir.exists() {
+                let _ = fs::create_dir_all(&config_dir);
+            }
+            config_dir.join("config.db")
+        } else if let Some(proj_dirs) =
             directories::ProjectDirs::from("com", "tierlabx", "widget-rs")
         {
             let config_dir = proj_dirs.config_dir();
@@ -67,7 +75,7 @@ impl Store {
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
              PRAGMA foreign_keys = ON;
-             PRAGMA cache_size = -128;
+             PRAGMA cache_size = -64;
              PRAGMA busy_timeout = 3000;
              PRAGMA temp_store = MEMORY;
              PRAGMA mmap_size = 0;",
@@ -360,10 +368,20 @@ impl Store {
 
     /// 保存配置到 SQLite 数据库
     pub fn save_config(&self, config: &AppConfig) {
-        if let Err(e) = self.with_connection(|conn| Self::save_config_internal(conn, config)) {
+        let res = self.with_connection(|conn| Self::save_config_internal(conn, config));
+        if let Err(e) = res {
             eprintln!("[Store] 保存配置失败: {}", e);
         } else {
             println!("[Store] 配置已保存到 SQLite 数据库 {:?}", self.db_path);
+        }
+    }
+
+    /// 非阻塞收缩 SQLite 缓存内存（若锁被占用则直接跳过，绝不阻塞主线程）
+    pub fn shrink_memory(&self) {
+        if let Ok(mut guard) = self.conn.try_lock() {
+            if let Some(conn) = guard.as_mut() {
+                let _ = conn.execute_batch("PRAGMA shrink_memory;");
+            }
         }
     }
 }

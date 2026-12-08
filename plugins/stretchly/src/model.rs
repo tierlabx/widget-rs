@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 pub struct StretchlyStats {
     /// 记录日期 yyyy-mm-dd，用于跨日重置
     pub date: String,
+    /// 今日整数日期键 (YYYYMMDD)，避免每次高频 tick 重复分配格式化字符串
+    #[serde(skip)]
+    date_key: u32,
     /// 当日完成的微休次数
     pub mini_breaks_done: u32,
     /// 当日完成的长休次数
@@ -19,20 +22,27 @@ pub struct StretchlyStats {
 }
 
 impl StretchlyStats {
-    /// 如果日期不是今天则自动清零
+    /// 如果日期不是今天则自动清零（常规同一天热路径仅比较整数键，零堆分配）
     pub fn ensure_today(&mut self) {
-        let today = today_date_string();
+        let today_key = today_date_key();
+        if self.date_key == today_key {
+            return;
+        }
+        let today = format_date_key(today_key);
         if self.date != today {
             *self = StretchlyStats {
                 date: today,
+                date_key: today_key,
                 ..Default::default()
             };
+        } else {
+            self.date_key = today_key;
         }
     }
 }
 
-fn today_date_string() -> String {
-    // 使用系统时间格式化 yyyy-mm-dd（不引入 chrono）
+fn today_date_key() -> u32 {
+    // 使用系统时间计算 YYYYMMDD（不引入 chrono）
     use std::time::{SystemTime, UNIX_EPOCH};
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -52,6 +62,13 @@ fn today_date_string() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
+    (y as u32) * 10000 + (m as u32) * 100 + (d as u32)
+}
+
+fn format_date_key(key: u32) -> String {
+    let y = key / 10000;
+    let m = (key / 100) % 100;
+    let d = key % 100;
     format!("{:04}-{:02}-{:02}", y, m, d)
 }
 

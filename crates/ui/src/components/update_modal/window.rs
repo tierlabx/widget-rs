@@ -87,4 +87,13 @@ pub fn close_update_window(cx: &mut App) {
     }
 
     cx.refresh_windows();
+
+    cx.spawn(async move |cx| {
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(250))
+            .await;
+        let _ = cx;
+        widget_core::trim_process_memory();
+    })
+    .detach();
 }

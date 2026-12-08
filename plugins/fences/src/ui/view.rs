@@ -202,7 +202,31 @@ impl widget_core::WidgetContent for FencesWidget {
 
 impl Render for FencesWidget {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let categories = self.data.categories.clone();
+        let weak_this = cx.weak_entity();
+        let expand_progress = &self.expand_progress;
+        let click_animations = &self.click_animations;
+        let sections: Vec<_> = self
+            .data
+            .categories
+            .iter()
+            .enumerate()
+            .map(|(cat_idx, cat)| {
+                let progress = expand_progress
+                    .get(cat_idx)
+                    .copied()
+                    .unwrap_or(if cat.collapsed { 0.0 } else { 1.0 });
+
+                render_category_section(
+                    cat_idx,
+                    cat,
+                    progress,
+                    click_animations,
+                    weak_this.clone(),
+                    cx,
+                )
+            })
+            .collect();
+
         let mut root = div()
             .relative()
             .flex()
@@ -240,23 +264,7 @@ impl Render for FencesWidget {
                     .flex()
                     .flex_col()
                     .overflow_hidden()
-                    .children(categories.iter().enumerate().map(|(cat_idx, cat)| {
-                        let progress = self
-                            .expand_progress
-                            .get(cat_idx)
-                            .copied()
-                            .unwrap_or(if cat.collapsed { 0.0 } else { 1.0 });
-                        let weak_this = cx.weak_entity();
-
-                        render_category_section(
-                            cat_idx,
-                            cat,
-                            progress,
-                            &self.click_animations,
-                            weak_this,
-                            cx,
-                        )
-                    })),
+                    .children(sections),
             );
 
         // 若当前处于添加网址状态，在最顶层浮层叠加渲染 GPUI 原生弹窗
