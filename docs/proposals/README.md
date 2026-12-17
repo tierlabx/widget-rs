@@ -69,4 +69,5 @@ docs/proposals/<plugin-slug>/
 
 | 提案编号 | 组件名称 | 目录链接 | 当前阶段 | 核心特色 |
 | :--- | :--- | :--- | :--- | :--- |
-| **PROP-002** | **屏幕指词翻译小组件 (Screen Translate)** | [screen-translate](./screen-translate/README.md) | **Review / RFC** | 借鉴 NearWord，全局热键 + 局部高 DPI 截屏 + Windows 原生 WinRT OCR + 无焦点悬浮卡片 + 桌面历史/生词本 |
+| **PROP-002** | **屏幕指词翻译小组件 (Screen Translate)** | [screen-translate](./screen-translate/README.md) | **Implementation** | 借鉴 NearWord，全局热键 + 局部高 DPI 截屏 + Windows 原生 WinRT OCR + 原词高亮 + 无焦点悬浮卡片 |
+| **PROP-003** | **全局主题与多风格皮肤系统 (Theme & Skin System)** | [theme-system](./theme-system/README.md) | **Review / RFC** | 14 套内置皮肤画廊 + 桌面真·纯透明浮空外观（Win32 DWM 动态去模糊）+ 面板/小组件双态分流 + JS 插件主题透传 |
