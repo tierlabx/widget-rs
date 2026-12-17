@@ -7769,6 +7769,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "screen_translate_plugin"
+version = "0.12.1"
+dependencies = [
+ "anyhow",
+ "gpui-component",
+ "gpui-pre",
+ "raw-window-handle",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "widget-core",
+ "windows 0.61.3",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "screencapturekit"
 version = "0.2.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9855,6 +9871,7 @@ dependencies = [
  "raw-window-handle",
  "rusqlite",
  "rust-embed",
+ "screen_translate_plugin",
  "serde",
  "serde_json",
  "sticky_plugin",

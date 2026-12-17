@@ -1,5 +1,6 @@
 mod callbacks;
 pub mod http;
+pub mod http_post;
 pub mod js_plugin;
 pub mod marketplace;
 pub mod monitor;

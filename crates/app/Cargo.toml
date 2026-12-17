@@ -31,6 +31,7 @@ sticky_plugin.workspace = true
 todo_plugin.workspace = true
 stretchly_plugin.workspace = true
 fences_plugin.workspace = true
+screen_translate_plugin.workspace = true
 widget-core.workspace = true
 widget-ui.workspace = true
 
