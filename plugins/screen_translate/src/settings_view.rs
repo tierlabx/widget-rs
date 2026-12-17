@@ -90,7 +90,12 @@ fn toggle_row(
                 .flex_1()
                 .min_w_0()
                 .gap(px(2.0))
-                .child(div().text_sm().text_color(rgb(0xe6edf3)).child(label.into()))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(0xe6edf3))
+                        .child(label.into()),
+                )
                 .child(div().text_xs().text_color(rgb(0x8b949e)).child(desc.into())),
         )
         .child(
@@ -117,7 +122,12 @@ fn input_field(label: &str, input: &Entity<InputState>) -> impl IntoElement {
         .py(px(8.0))
         .border_t_1()
         .border_color(rgb(0x21262d))
-        .child(div().text_xs().text_color(rgb(0x8b949e)).child(label.to_string()))
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgb(0x8b949e))
+                .child(label.to_string()),
+        )
         .child(
             div()
                 .px(px(8.0))
@@ -178,7 +188,12 @@ impl Render for TranslateSettingsView {
                             .py(px(10.0))
                             .border_t_1()
                             .border_color(rgb(0x21262d))
-                            .child(div().text_sm().text_color(rgb(0xe6edf3)).child("切换组合键"))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgb(0xe6edf3))
+                                    .child("切换组合键"),
+                            )
                             .child(
                                 div()
                                     .id("st-hotkey-cycle")
@@ -193,7 +208,9 @@ impl Render for TranslateSettingsView {
                                         let cur = this.config.hotkey_label();
                                         let idx = HOTKEY_PRESETS
                                             .iter()
-                                            .position(|(m, k)| format!("{}+{k}", m.join("+")) == cur)
+                                            .position(|(m, k)| {
+                                                format!("{}+{k}", m.join("+")) == cur
+                                            })
                                             .map(|i| (i + 1) % HOTKEY_PRESETS.len())
                                             .unwrap_or(0);
                                         let (mods, key) = HOTKEY_PRESETS[idx];
@@ -207,33 +224,40 @@ impl Render for TranslateSettingsView {
                             ),
                     )
                     .child(
-                        div().border_t_1().border_color(rgb(0x21262d)).child(toggle_row(
-                            "st-keep-hidden",
-                            "隐藏卡片后保持热键生效",
-                            "关闭桌面小组件卡片时仍可使用全局热键查词",
-                            self.config.keep_hotkey_when_hidden,
-                            |this, cx| {
-                                this.config.keep_hotkey_when_hidden =
-                                    !this.config.keep_hotkey_when_hidden;
-                                this.save_and_apply(cx);
-                                cx.notify();
-                            },
-                            cx,
-                        )),
+                        div()
+                            .border_t_1()
+                            .border_color(rgb(0x21262d))
+                            .child(toggle_row(
+                                "st-keep-hidden",
+                                "隐藏卡片后保持热键生效",
+                                "关闭桌面小组件卡片时仍可使用全局热键查词",
+                                self.config.keep_hotkey_when_hidden,
+                                |this, cx| {
+                                    this.config.keep_hotkey_when_hidden =
+                                        !this.config.keep_hotkey_when_hidden;
+                                    this.save_and_apply(cx);
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
                     )
                     .child(
-                        div().border_t_1().border_color(rgb(0x21262d)).child(toggle_row(
-                            "st-auto-leave",
-                            "鼠标移出浮层自动关闭",
-                            "进入浮层后移出 600ms 自动收起（钉住时除外）",
-                            self.config.auto_close_on_leave,
-                            |this, cx| {
-                                this.config.auto_close_on_leave = !this.config.auto_close_on_leave;
-                                this.save_and_apply(cx);
-                                cx.notify();
-                            },
-                            cx,
-                        )),
+                        div()
+                            .border_t_1()
+                            .border_color(rgb(0x21262d))
+                            .child(toggle_row(
+                                "st-auto-leave",
+                                "鼠标移出浮层自动关闭",
+                                "进入浮层后移出 600ms 自动收起（钉住时除外）",
+                                self.config.auto_close_on_leave,
+                                |this, cx| {
+                                    this.config.auto_close_on_leave =
+                                        !this.config.auto_close_on_leave;
+                                    this.save_and_apply(cx);
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
                     ),
             )
             .child(settings_section_header("OCR 识别引擎（2x 高清增强）"))
@@ -297,7 +321,12 @@ impl Render for TranslateSettingsView {
                             .py(px(10.0))
                             .border_t_1()
                             .border_color(rgb(0x21262d))
-                            .child(div().text_sm().text_color(rgb(0xe6edf3)).child("截屏范围档位"))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgb(0xe6edf3))
+                                    .child("截屏范围档位"),
+                            )
                             .child(
                                 div()
                                     .id("st-capture-preset")
@@ -333,24 +362,33 @@ impl Render for TranslateSettingsView {
                             .text_color(rgb(0x8b949e))
                             .child(dict_status),
                     )
-                    .child(input_field("本地 ECDICT dict.db 路径（可选）", &self.dict_path_input))
+                    .child(input_field(
+                        "本地 ECDICT dict.db 路径（可选）",
+                        &self.dict_path_input,
+                    ))
                     .child(
-                        div().border_t_1().border_color(rgb(0x21262d)).child(toggle_row(
-                            "st-ai-enabled",
-                            "启用 AI 语境精译",
-                            "结合 OCR 整行上下文解释词义并翻译整句",
-                            self.config.ai_enabled,
-                            |this, cx| {
-                                this.config.ai_enabled = !this.config.ai_enabled;
-                                this.save_and_apply(cx);
-                                cx.notify();
-                            },
-                            cx,
-                        )),
+                        div()
+                            .border_t_1()
+                            .border_color(rgb(0x21262d))
+                            .child(toggle_row(
+                                "st-ai-enabled",
+                                "启用 AI 语境精译",
+                                "结合 OCR 整行上下文解释词义并翻译整句",
+                                self.config.ai_enabled,
+                                |this, cx| {
+                                    this.config.ai_enabled = !this.config.ai_enabled;
+                                    this.save_and_apply(cx);
+                                    cx.notify();
+                                },
+                                cx,
+                            )),
                     )
                     .child(input_field("OpenAI 兼容接口 Base URL", &self.ai_url_input))
                     .child(input_field("模型名称 (Model)", &self.ai_model_input))
-                    .child(input_field("API Key（本地 Ollama 可留空）", &self.ai_key_input)),
+                    .child(input_field(
+                        "API Key（本地 Ollama 可留空）",
+                        &self.ai_key_input,
+                    )),
             )
             .child(
                 div()

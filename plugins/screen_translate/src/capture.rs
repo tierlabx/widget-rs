@@ -73,10 +73,10 @@ pub fn preprocess_for_ocr(region: &CapturedRegion) -> PreprocessedImage {
             let di = (dy * dst_w + dx) * 4;
 
             for c in 0..3 {
-                let top = region.bgra[i00 + c] as f32 * (1.0 - fx)
-                    + region.bgra[i10 + c] as f32 * fx;
-                let bot = region.bgra[i01 + c] as f32 * (1.0 - fx)
-                    + region.bgra[i11 + c] as f32 * fx;
+                let top =
+                    region.bgra[i00 + c] as f32 * (1.0 - fx) + region.bgra[i10 + c] as f32 * fx;
+                let bot =
+                    region.bgra[i01 + c] as f32 * (1.0 - fx) + region.bgra[i11 + c] as f32 * fx;
                 let val = top * (1.0 - fy) + bot * fy;
                 // 轻度对比度拉伸 (factor = 1.15)，增强深色背景文字边缘清晰度
                 let boosted = ((val - 128.0) * 1.15 + 128.0).clamp(0.0, 255.0);
@@ -258,7 +258,17 @@ fn bitblt_region(left: i32, top: i32, width: i32, height: i32) -> anyhow::Result
         }
 
         let old_obj = SelectObject(mem_dc.0, dib.0 as _);
-        let blt_ok = BitBlt(mem_dc.0, 0, 0, width, height, screen_dc.0, left, top, SRCCOPY);
+        let blt_ok = BitBlt(
+            mem_dc.0,
+            0,
+            0,
+            width,
+            height,
+            screen_dc.0,
+            left,
+            top,
+            SRCCOPY,
+        );
         let byte_len = (width as usize)
             .checked_mul(height as usize)
             .and_then(|n| n.checked_mul(4));

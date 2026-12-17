@@ -315,7 +315,11 @@ impl Render for LookupOverlay {
                                 this.copied_trans = true;
                                 cx.notify();
                             }))
-                            .child(if self.copied_trans { "已复制" } else { "复制释义" }),
+                            .child(if self.copied_trans {
+                                "已复制"
+                            } else {
+                                "复制释义"
+                            }),
                     ),
             )
     }

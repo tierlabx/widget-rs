@@ -24,7 +24,14 @@ pub fn speak_word_async(word: String) {
             $s.Speak($env:WIDGET_SPEAK_TEXT); \
             $s.Dispose()";
         let _ = Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                script,
+            ])
             .env("WIDGET_SPEAK_TEXT", &text)
             .creation_flags(CREATE_NO_WINDOW)
             .output();

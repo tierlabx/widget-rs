@@ -227,10 +227,11 @@ impl Render for TranslateWidget {
                     .border_1()
                     .border_color(rgba(0xffffff18))
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .child(Input::new(&self.search_input).appearance(false).bordered(false)),
+                        div().flex_1().min_w_0().child(
+                            Input::new(&self.search_input)
+                                .appearance(false)
+                                .bordered(false),
+                        ),
                     )
                     .child(
                         div()
