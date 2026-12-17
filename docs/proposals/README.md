@@ -40,7 +40,7 @@
 docs/proposals/<plugin-slug>/
 ├── README.md                          # 提案总览、定位与实施路线图 (Milestones)
 ├── architecture-and-rendering.md      # UI 与 GPUI 渲染管线、动效设计方案
-├── smtc-and-lyrics-engine.md          # 核心业务引擎与外部协议交互（根据插件类型选配）
+├── core-engine.md                     # 核心业务引擎与外部协议交互（根据插件类型选配）
 └── window-and-integration.md          # 窗口宿主交互、配置持久化与核心规范遵循
 ```
 
@@ -69,4 +69,4 @@ docs/proposals/<plugin-slug>/
 
 | 提案编号 | 组件名称 | 目录链接 | 当前阶段 | 核心特色 |
 | :--- | :--- | :--- | :--- | :--- |
-| **PROP-001** | **沉浸式桌面流光歌词 (Folia Lyrics)** | [folia-lyrics](./folia-lyrics/README.md) | **Review / RFC** | 借鉴 Folia-Major，SMTC 全局媒体监听 + 逐字卡拉OK光效 + 流光动态舞台 + 桌面常驻 |
+| **PROP-002** | **屏幕指词翻译小组件 (Screen Translate)** | [screen-translate](./screen-translate/README.md) | **Review / RFC** | 借鉴 NearWord，全局热键 + 局部高 DPI 截屏 + Windows 原生 WinRT OCR + 无焦点悬浮卡片 + 桌面历史/生词本 |

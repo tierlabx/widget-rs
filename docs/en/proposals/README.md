@@ -40,7 +40,7 @@ Each new widget proposal creates an isolated subdirectory under `docs/proposals/
 docs/en/proposals/<plugin-slug>/
 ├── README.md                          # Overview, positioning, and milestones
 ├── architecture-and-rendering.md      # UI & GPUI rendering pipeline / animation design
-├── smtc-and-lyrics-engine.md          # Core business engine & protocol integration (if applicable)
+├── core-engine.md                     # Core business engine & protocol integration (if applicable)
 └── window-and-integration.md          # Window hosting, persistence, and spec compliance
 ```
 
@@ -68,4 +68,4 @@ All proposals must satisfy these non-negotiable architectural constraints:
 
 | Proposal ID | Name | Directory Link | Current Phase | Key Highlights |
 | :--- | :--- | :--- | :--- | :--- |
-| **PROP-001** | **Immersive Desktop Folia Lyrics** | [folia-lyrics](./folia-lyrics/README.md) | **Review / RFC** | Typography Music Video visuals, SMTC media tracking, per-word karaoke pop, dynamic glow stage, desktop resident |
+| _None currently._ | | | | |
