@@ -66,7 +66,7 @@ impl<T: WidgetContent> Render for WidgetWindow<T> {
         let is_enabled = cx
             .try_global::<UIState>()
             .map(|s| s.is_plugin_enabled(plugin_id))
-            .unwrap_or(true);
+            .unwrap_or(false);
 
         if !is_enabled {
             return div().size_full().bg(rgba(0x00000000));

@@ -220,12 +220,12 @@ fn main() {
                         let cfg = c.plugins.get(p.id());
                         (
                             cfg.map(|pc| pc.loaded).unwrap_or(true),
-                            cfg.map(|pc| pc.enabled).unwrap_or(true),
+                            cfg.map(|pc| pc.enabled).unwrap_or(false),
                         )
                     })
                     .collect::<Vec<_>>()
             })
-            .unwrap_or_else(|| vec![(true, true); plugins.len()]);
+            .unwrap_or_else(|| vec![(true, false); plugins.len()]);
 
         for (plugin, (is_loaded, _)) in plugins.iter().zip(plugin_states.iter()) {
             if *is_loaded {

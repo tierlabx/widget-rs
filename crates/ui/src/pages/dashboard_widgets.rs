@@ -147,8 +147,8 @@ pub fn render_widget_card(
                                                 always_on_top: false,
                                                 mouse_passthrough: false,
                                                 pinned_to_desktop: false,
-                                                loaded: true,
-                                                enabled: true,
+                                                loaded: is_loaded,
+                                                enabled: is_enabled,
                                                 theme_override: None,
                                             }
                                         });
@@ -200,8 +200,8 @@ pub fn render_widget_card(
                                                 always_on_top: false,
                                                 mouse_passthrough: false,
                                                 pinned_to_desktop: false,
-                                                loaded: true,
-                                                enabled: true,
+                                                loaded: is_loaded,
+                                                enabled: is_enabled,
                                                 theme_override: None,
                                             }
                                         });
@@ -260,6 +260,9 @@ pub fn render_widget_card(
                                     let new_loaded = !is_loaded;
                                     cx.update_global::<widget_core::UIState, _>(|s, _| {
                                         s.plugin_loaded.insert(pid.clone(), new_loaded);
+                                        if new_loaded {
+                                            s.plugin_enabled.insert(pid.clone(), true);
+                                        }
                                     });
                                     cx.update_global::<widget_core::AppConfig, _>(|c, _| {
                                         let p = c.plugins.entry(pid.clone()).or_insert_with(|| {
@@ -276,12 +279,15 @@ pub fn render_widget_card(
                                                 always_on_top: false,
                                                 mouse_passthrough: false,
                                                 pinned_to_desktop: false,
-                                                loaded: true,
-                                                enabled: true,
+                                                loaded: new_loaded,
+                                                enabled: new_loaded,
                                                 theme_override: None,
                                             }
                                         });
                                         p.loaded = new_loaded;
+                                        if new_loaded {
+                                            p.enabled = true;
+                                        }
                                     });
                                     let toggle_cb = cx
                                         .try_global::<widget_core::TogglePluginCallback>()
@@ -296,7 +302,11 @@ pub fn render_widget_card(
                         .child({
                             let pid = id_string.clone();
                             Button::new(format!("{}-enable", pid), enable_label)
-                                .variant(ButtonVariant::Ghost)
+                                .variant(if is_loaded && !is_enabled {
+                                    ButtonVariant::Default
+                                } else {
+                                    ButtonVariant::Ghost
+                                })
                                 .on_click(move |_, _, cx| {
                                     let new_enabled = !is_enabled;
                                     cx.update_global::<widget_core::UIState, _>(|s, _| {

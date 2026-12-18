@@ -80,7 +80,7 @@ pub struct PluginConfig {
     pub pinned_to_desktop: bool,
     #[serde(default = "default_true")]
     pub loaded: bool,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub enabled: bool,
     /// 单插件可选主题/材质覆写
     #[serde(default)]
@@ -249,9 +249,9 @@ impl UIState {
         *self.plugin_loaded.get(plugin_id).unwrap_or(&true)
     }
 
-    /// 获取插件的启用状态（默认为 true）
+    /// 获取插件的启用状态（默认关闭，需用户在控制面板主动启用）
     pub fn is_plugin_enabled(&self, plugin_id: &str) -> bool {
-        *self.plugin_enabled.get(plugin_id).unwrap_or(&true)
+        *self.plugin_enabled.get(plugin_id).unwrap_or(&false)
     }
 }
 

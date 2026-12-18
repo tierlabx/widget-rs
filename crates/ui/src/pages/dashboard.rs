@@ -21,7 +21,7 @@ pub fn render_dashboard_content(
         .iter()
         .map(|meta| {
             let loaded = ui_state.is_none_or(|s| s.is_plugin_loaded(&meta.id));
-            let enabled = ui_state.is_none_or(|s| s.is_plugin_enabled(&meta.id));
+            let enabled = ui_state.is_some_and(|s| s.is_plugin_enabled(&meta.id));
             let plugin_cfg = app_config.and_then(|c| c.plugins.get(meta.id.as_ref()));
             let top = plugin_cfg.is_some_and(|p| p.always_on_top);
             let pass = plugin_cfg.is_some_and(|p| p.mouse_passthrough);
