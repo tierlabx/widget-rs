@@ -20,6 +20,8 @@ jobs:
     
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -52,10 +54,62 @@ jobs:
             target/release/*.msi
             target/release/widget-rs-windows-x86_64.zip
 
+      - name: Extract Release Notes
+        shell: pwsh
+        run: |
+          $currTag = $env:GITHUB_REF_NAME
+          $version = $currTag.TrimStart('v')
+          $escapedVersion = [regex]::Escape($version)
+          $headingPattern = "^##\s+\[?v?$escapedVersion\]?(?:\(|$|\s)"
+          $notes = @()
+
+          if (Test-Path "CHANGELOG.md") {
+            $lines = Get-Content -Path "CHANGELOG.md" -Encoding UTF8
+            $capturing = $false
+            foreach ($line in $lines) {
+              if (-not $capturing) {
+                if ($line -match $headingPattern) {
+                  $capturing = $true
+                }
+              } else {
+                if ($line -match '^##\s+') {
+                  break
+                }
+                $notes += $line
+              }
+            }
+          }
+
+          $body = ($notes -join "`n").Trim()
+
+          $prevTag = git describe --tags --abbrev=0 "$currTag^" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            $prevTag = $null
+          }
+
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            $range = if ($prevTag) { "$prevTag..$currTag" } else { $currTag }
+            $commits = git log $range --pretty=format:"- %s (%h)" --no-merges | Where-Object { $_ -notmatch '^- chore: release\b' }
+            if ($commits) {
+              $body = "### Changes`n`n" + ($commits -join "`n")
+            } else {
+              $body = "包含性能优化与已知问题修复。"
+            }
+          }
+
+          if ($prevTag) {
+            $compareUrl = "$($env:GITHUB_SERVER_URL)/$($env:GITHUB_REPOSITORY)/compare/$prevTag...$currTag"
+            $body = "$body`n`n**完整更新日志**: $compareUrl"
+          }
+
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText((Join-Path $PWD "release_notes.md"), "$body`n", $utf8NoBom)
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: release_notes.md
+          generate_release_notes: false
           files: |
             target/release/*-setup.exe
             target/release/*.msi
