@@ -1,4 +1,7 @@
 pub mod about;
+pub mod appearance;
+pub mod appearance_card;
+pub mod appearance_controls;
 pub mod general;
 pub mod logs;
 pub mod menu;
@@ -13,13 +16,22 @@ pub fn render_settings_page(
     settings_tab: SettingsTab,
     search_input: &Option<Entity<gpui_component::input::InputState>>,
     marketplace_url_input: &Option<Entity<gpui_component::input::InputState>>,
+    wallpaper_path_input: &Option<Entity<gpui_component::input::InputState>>,
     collapsed_groups: [bool; 3],
     anim_tokens: [u32; 3],
     logs_snapshot: Option<&logs::LogsSnapshot>,
+    hovered_skin_id: Option<&str>,
+    theme_export_notice: Option<&str>,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
     let right_content = match settings_tab {
         SettingsTab::General => general::render_general_settings(marketplace_url_input, cx),
+        SettingsTab::Appearance => appearance::render_appearance_settings(
+            hovered_skin_id,
+            theme_export_notice,
+            wallpaper_path_input,
+            cx,
+        ),
         SettingsTab::Logs => logs::render_logs_settings(logs_snapshot, cx),
         SettingsTab::Shortcuts => shortcuts::render_shortcuts_settings(),
         SettingsTab::About => about::render_about_settings(cx, true),

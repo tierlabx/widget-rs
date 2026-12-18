@@ -56,36 +56,32 @@ impl IntoElement for Button {
     type Element = AnyElement;
 
     fn into_element(self) -> Self::Element {
+        let t = widget_core::theme::current_panel_palette();
         let (bg_color, text_color, border_color, hover_bg) = match self.variant {
             ButtonVariant::Default => (
-                rgb(0x00d992), // primary
-                rgb(0x050507),
+                t.accent,
+                t.text_on_accent,
                 rgba(0x00000000),
-                rgba(0x00d992cc),
+                widget_core::theme::with_alpha(t.accent, 0.85),
             ),
             ButtonVariant::Secondary => (
-                rgb(0x3d3a39), // secondary
-                rgb(0xf2f2f2),
-                rgba(0x00000000),
-                rgba(0x3d3a39cc),
+                t.bg_elevated,
+                t.text_primary,
+                t.border,
+                t.bg_hover,
             ),
             ButtonVariant::Destructive => (
-                rgb(0xe81123),
-                rgb(0xf2f2f2),
+                t.danger,
+                rgb(0xffffff),
                 rgba(0x00000000),
-                rgba(0xe81123cc),
+                widget_core::theme::with_alpha(t.danger, 0.85),
             ),
-            ButtonVariant::Outline => (
-                rgba(0x00000000),
-                rgb(0xf2f2f2),
-                rgb(0x3d3a39),
-                rgba(0xffffff0a),
-            ),
+            ButtonVariant::Outline => (rgba(0x00000000), t.text_primary, t.border, t.bg_hover),
             ButtonVariant::Ghost => (
                 rgba(0x00000000),
-                rgb(0xf2f2f2),
+                t.text_primary,
                 rgba(0x00000000),
-                rgba(0xffffff0a),
+                t.bg_hover,
             ),
         };
 

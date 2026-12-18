@@ -39,30 +39,31 @@ impl IntoElement for Badge {
     type Element = AnyElement;
 
     fn into_element(self) -> Self::Element {
+        let t = widget_core::theme::current_panel_palette();
         let (bg_color, text_color, border_color, dot_color) = match self.variant {
             BadgeVariant::Default => (
-                rgba(0x00d9921a), // tinted primary bg
-                rgb(0x00d992),
+                t.accent_soft,
+                t.accent,
                 rgba(0x00000000),
-                rgb(0x00d992),
+                t.accent,
             ),
             BadgeVariant::Secondary => (
-                rgba(0x8b949e33), // tinted secondary bg
-                rgb(0x8b949e),
+                widget_core::theme::with_alpha(t.text_secondary, 0.16),
+                t.text_secondary,
                 rgba(0x00000000),
-                rgb(0x8b949e),
+                t.text_secondary,
             ),
             BadgeVariant::Destructive => (
-                rgba(0xe8112333),
-                rgb(0xe81123),
+                widget_core::theme::with_alpha(t.danger, 0.18),
+                t.danger,
                 rgba(0x00000000),
-                rgb(0xe81123),
+                t.danger,
             ),
             BadgeVariant::Outline => (
                 rgba(0x00000000),
-                rgb(0xf2f2f2),
-                rgb(0x3d3a39),
-                rgb(0xf2f2f2),
+                t.text_primary,
+                t.border,
+                t.text_primary,
             ),
         };
 

@@ -149,16 +149,16 @@ pub fn render_logs_settings(
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(widget_core::theme::current_panel_palette().text_primary)
                                     .child("异常与崩溃日志 (crash.log)"),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(if crash_log_exists {
-                                        rgb(0xf2a154)
+                                        widget_core::theme::current_panel_palette().warning
                                     } else {
-                                        rgb(0x8b949e)
+                                        widget_core::theme::current_panel_palette().text_secondary
                                     })
                                     .child(if crash_log_exists {
                                         format!(
@@ -255,13 +255,13 @@ fn render_path_card(
                             div()
                                 .text_base()
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0xf2f2f2))
+                                .text_color(widget_core::theme::current_panel_palette().text_primary)
                                 .child(title),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(0x8b949e))
+                                .text_color(widget_core::theme::current_panel_palette().text_secondary)
                                 .child(subtitle.to_string()),
                         ),
                 )
@@ -291,20 +291,23 @@ fn render_path_card(
                 ),
         )
         .child(
-            div()
-                .w_full()
-                .px(px(12.0))
-                .py(px(8.0))
-                .bg(rgb(0x141414))
-                .border_1()
-                .border_color(rgb(0x262626))
-                .rounded(px(6.0))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(rgb(0x8b949e))
-                        .child(path_display.to_string()),
-                ),
+            {
+                let t = widget_core::theme::current_panel_palette();
+                div()
+                    .w_full()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .bg(t.bg_elevated)
+                    .border_1()
+                    .border_color(t.border_subtle)
+                    .rounded(px(6.0))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(t.text_secondary)
+                            .child(path_display.to_string()),
+                    )
+            },
         )
         .into_any_element()
 }
@@ -317,20 +320,16 @@ fn action_btn(
     is_primary: bool,
     handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    let t = widget_core::theme::current_panel_palette();
     let (bg, border, text_col, hover_bg) = if is_primary {
         (
-            rgba(0x00d99218),
-            rgba(0x00d99238),
-            rgb(0x00d992),
-            rgba(0x00d99230),
+            t.accent_soft,
+            widget_core::theme::with_alpha(t.accent, 0.35),
+            t.accent,
+            widget_core::theme::with_alpha(t.accent, 0.24),
         )
     } else {
-        (
-            rgba(0x212121ff),
-            rgba(0x353535ff),
-            rgb(0xcccccc),
-            rgba(0x2a2a2aff),
-        )
+        (t.bg_elevated, t.border, t.text_primary, t.bg_hover)
     };
 
     div()

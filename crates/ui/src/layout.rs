@@ -1,6 +1,7 @@
 use gpui::*;
 
 pub fn page_header(title: &str, subtitle: &str) -> impl IntoElement {
+    let t = widget_core::theme::current_panel_palette();
     div()
         .flex()
         .flex_col()
@@ -9,37 +10,40 @@ pub fn page_header(title: &str, subtitle: &str) -> impl IntoElement {
             div()
                 .text_3xl()
                 .font_weight(FontWeight::BOLD)
-                .text_color(rgb(0xf2f2f2))
+                .text_color(t.text_primary)
                 .child(title.to_string()),
         )
         .child(
             div()
                 .text_base()
-                .text_color(rgb(0xb8b3b0))
+                .text_color(t.text_secondary)
                 .child(subtitle.to_string()),
         )
 }
 
 pub fn section_title(title: &str) -> impl IntoElement {
+    let t = widget_core::theme::current_panel_palette();
     div()
         .text_base()
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(0x8b949e))
+        .text_color(t.text_secondary)
         .child(title.to_string())
 }
 
 pub fn settings_card() -> Div {
+    let t = widget_core::theme::current_panel_palette();
     div()
         .flex()
         .flex_col()
         .w_full()
         .rounded(px(10.0))
-        .bg(rgb(0x101010))
+        .bg(t.bg_surface)
         .border_1()
-        .border_color(rgb(0x3d3a39))
+        .border_color(t.border)
 }
 
 pub fn settings_row(has_border_bottom: bool) -> Div {
+    let t = widget_core::theme::current_panel_palette();
     let row = div()
         .flex()
         .justify_between()
@@ -48,7 +52,7 @@ pub fn settings_row(has_border_bottom: bool) -> Div {
         .p(px(20.0));
 
     if has_border_bottom {
-        row.border_b_1().border_color(rgb(0x3d3a39))
+        row.border_b_1().border_color(t.border_subtle)
     } else {
         row
     }

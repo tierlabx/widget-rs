@@ -111,6 +111,9 @@ pub fn render_catalog_card(
         None
     };
 
+    let t = widget_core::theme::active_theme(cx).panel;
+    let hover_border = widget_core::theme::with_alpha(t.accent, 0.55);
+    let hover_bg = t.bg_hover;
     let card = div()
         .flex()
         .flex_col()
@@ -119,15 +122,15 @@ pub fn render_catalog_card(
         .p(px(18.0))
         .justify_between()
         .gap(px(10.0))
-        .bg(rgb(0x121215))
+        .bg(t.bg_surface)
         .border_1()
         .border_color(if item.has_update {
-            rgba(0x00d99270)
+            widget_core::theme::with_alpha(t.accent, 0.55)
         } else {
-            rgb(0x27272a)
+            t.border
         })
         .rounded(px(10.0))
-        .hover(|s| s.border_color(rgba(0x00d99280)).bg(rgb(0x16171c)))
+        .hover(move |s| s.border_color(hover_border).bg(hover_bg))
         .child(render_card_header(
             &item,
             &theme,
@@ -224,7 +227,7 @@ fn render_card_header(
                                     div()
                                         .text_base()
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0xf4f4f5))
+                                        .text_color(widget_core::theme::current_panel_palette().text_primary)
                                         .child(item.name.clone()),
                                 )
                                 .children(type_badge),
@@ -240,7 +243,7 @@ fn render_card_header(
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(0x71717a))
+                                .text_color(widget_core::theme::current_panel_palette().text_muted)
                                 .child(format!("by {}", item.author)),
                         )
                         .child(
@@ -261,6 +264,7 @@ fn render_card_body(
     tags: &[String],
     perm_summary: Option<String>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::current_panel_palette();
     div()
         .flex()
         .flex_col()
@@ -268,7 +272,7 @@ fn render_card_body(
         .child(
             div()
                 .text_sm()
-                .text_color(rgb(0xa1a1aa))
+                .text_color(t.text_secondary)
                 .h(px(38.0))
                 .overflow_hidden()
                 .child(description.to_string()),
@@ -279,29 +283,30 @@ fn render_card_body(
                 .items_center()
                 .flex_wrap()
                 .gap(px(6.0))
-                .children(tags.iter().map(|tag| {
+                .children(tags.iter().map(move |tag| {
                     div()
                         .px(px(8.0))
                         .py(px(2.0))
                         .rounded(px(4.0))
-                        .bg(rgba(0xffffff08))
+                        .bg(t.bg_elevated)
                         .border_1()
-                        .border_color(rgba(0xffffff0f))
+                        .border_color(t.border_subtle)
                         .text_xs()
-                        .text_color(rgb(0x8b949e))
+                        .text_color(t.text_secondary)
                         .child(tag.clone())
                 })),
         )
-        .when_some(perm_summary, |d, text| {
-            d.child(div().text_xs().text_color(rgb(0x71717a)).child(text))
+        .when_some(perm_summary, move |d, text| {
+            d.child(div().text_xs().text_color(t.text_muted).child(text))
         })
 }
 
 fn render_card_footer(item: &WidgetCatalogItem, left_meta_text: String) -> impl IntoElement {
+    let t = widget_core::theme::current_panel_palette();
     let dot_color = if item.is_installed_locally {
-        rgb(0x00d992)
+        t.accent
     } else {
-        rgb(0x71717a)
+        t.text_muted
     };
 
     div()
@@ -312,7 +317,7 @@ fn render_card_footer(item: &WidgetCatalogItem, left_meta_text: String) -> impl 
         .gap(px(8.0))
         .pt(px(10.0))
         .border_t_1()
-        .border_color(rgba(0xffffff0a))
+        .border_color(t.border_subtle)
         .child(
             div()
                 .flex()
@@ -322,7 +327,7 @@ fn render_card_footer(item: &WidgetCatalogItem, left_meta_text: String) -> impl 
                 .child(
                     div()
                         .text_xs()
-                        .text_color(rgb(0x71717a))
+                        .text_color(t.text_muted)
                         .child(left_meta_text),
                 ),
         )

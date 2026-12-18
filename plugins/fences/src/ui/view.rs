@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 
 use crate::model::{FenceItem, FencesData, FencesModel};
@@ -227,28 +228,32 @@ impl Render for FencesWidget {
             })
             .collect();
 
+        let t = widget_core::theme::active_theme(cx).widget;
+        let is_pure_transparent = t.is_pure_transparent();
+
         let mut root = div()
             .relative()
             .flex()
             .flex_col()
             .flex_1()
             .size_full()
-            .bg(rgba(0x070d18a8)) // Abyss Glass 2.2：66% 透光晶莹曜石玻璃
+            .bg(t.bg_base)
+            .text_color(t.text_primary)
             .rounded(px(16.0))
-            .border_1()
-            .border_color(rgba(0xa8dcff38)) // 冷星光外轮廓
+            .when(!is_pure_transparent, |d| d.border_1().border_color(t.border))
             .overflow_hidden()
             .min_h_0()
-            // 顶部 1px 玻璃折射高光线
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(1.0))
-                    .bg(rgba(0xffffff33)),
-            )
+            .when(!is_pure_transparent, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(1.0))
+                        .bg(t.border_subtle),
+                )
+            })
             // 智能拖拽归类：程序、快捷方式、网页URL归入第0栏；文件夹归入第1栏；其他归入第2栏
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 handle_external_drop(this, paths, cx);

@@ -61,6 +61,7 @@ fn test_sqlite_store_roundtrip() {
         pinned_to_desktop: true,
         loaded: true,
         enabled: true,
+        theme_override: None,
     };
     initial_config
         .plugins
@@ -132,6 +133,7 @@ fn test_plugin_config_mutation_and_deletion() {
             pinned_to_desktop: false,
             loaded: true,
             enabled: true,
+            theme_override: None,
         },
     );
     config.plugins.insert(
@@ -151,6 +153,7 @@ fn test_plugin_config_mutation_and_deletion() {
             pinned_to_desktop: true,
             loaded: true,
             enabled: true,
+            theme_override: None,
         },
     );
     store.save_config(&config);
@@ -178,6 +181,7 @@ fn test_plugin_config_mutation_and_deletion() {
             pinned_to_desktop: false,
             loaded: false,
             enabled: false,
+            theme_override: None,
         },
     );
     store.save_config(&config);
@@ -280,6 +284,7 @@ fn bench_sqlite_bulk_config_io() {
                 pinned_to_desktop: false,
                 loaded: true,
                 enabled: true,
+                theme_override: None,
             },
         );
         config.plugin_data.insert(

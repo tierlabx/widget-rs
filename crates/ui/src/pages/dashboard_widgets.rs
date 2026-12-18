@@ -39,6 +39,13 @@ pub fn render_widget_card(
     let preview = render_preview(plugin_id);
     let id_string = plugin_id.to_string();
     let title_string = title.to_string();
+    let t = widget_core::theme::current_panel_palette();
+    let active_bg = widget_core::theme::with_alpha(t.accent, 0.20);
+    let active_hover_bg = widget_core::theme::with_alpha(t.accent, 0.28);
+    let idle_bg = t.bg_elevated;
+    let idle_hover_bg = t.bg_hover;
+    let icon_border = widget_core::theme::with_alpha(t.accent, 0.30);
+    let text_primary = t.text_primary;
 
     Card::new()
         .fixed_height(px(210.0))
@@ -61,12 +68,12 @@ pub fn render_widget_card(
                                 .w(px(32.0))
                                 .h(px(32.0))
                                 .rounded(px(6.0))
-                                .bg(rgba(0x00d9921a))
+                                .bg(t.accent_soft)
                                 .border_1()
-                                .border_color(rgba(0x00d99240))
+                                .border_color(icon_border)
                                 .child(
                                     div()
-                                        .text_color(rgb(0x00d992))
+                                        .text_color(t.accent)
                                         .child(gpui_component::Icon::new(icon)),
                                 ),
                         )
@@ -74,14 +81,14 @@ pub fn render_widget_card(
                             div()
                                 .text_lg()
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(0xf2f2f2))
+                                .text_color(t.text_primary)
                                 .child(title_string),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(0x8b949e))
+                                .text_color(t.text_secondary)
                                 .child(format!(
                                     "~{:.1} MB",
                                     estimated_memory as f64 / 1024.0 / 1024.0
@@ -111,21 +118,17 @@ pub fn render_widget_card(
                                 .p(px(6.0))
                                 .rounded(px(6.0))
                                 .cursor_pointer()
-                                .bg(if always_on_top {
-                                    rgba(0x00d99230)
-                                } else {
-                                    rgba(0xffffff0a)
-                                })
+                                .bg(if always_on_top { active_bg } else { idle_bg })
                                 .text_color(if always_on_top {
-                                    rgb(0x00d992)
+                                    t.accent
                                 } else {
-                                    rgb(0x8b949e)
+                                    t.text_secondary
                                 })
                                 .hover(move |s| {
                                     s.bg(if always_on_top {
-                                        rgba(0x00d99240)
+                                        active_hover_bg
                                     } else {
-                                        rgba(0xffffff15)
+                                        idle_hover_bg
                                     })
                                 })
                                 .on_click(move |_, _, cx| {
@@ -146,6 +149,7 @@ pub fn render_widget_card(
                                                 pinned_to_desktop: false,
                                                 loaded: true,
                                                 enabled: true,
+                                                theme_override: None,
                                             }
                                         });
                                         p.always_on_top = !always_on_top;
@@ -167,21 +171,17 @@ pub fn render_widget_card(
                                 .p(px(6.0))
                                 .rounded(px(6.0))
                                 .cursor_pointer()
-                                .bg(if mouse_passthrough {
-                                    rgba(0x00d99230)
-                                } else {
-                                    rgba(0xffffff0a)
-                                })
+                                .bg(if mouse_passthrough { active_bg } else { idle_bg })
                                 .text_color(if mouse_passthrough {
-                                    rgb(0x00d992)
+                                    t.accent
                                 } else {
-                                    rgb(0x8b949e)
+                                    t.text_secondary
                                 })
                                 .hover(move |s| {
                                     s.bg(if mouse_passthrough {
-                                        rgba(0x00d99240)
+                                        active_hover_bg
                                     } else {
-                                        rgba(0xffffff15)
+                                        idle_hover_bg
                                     })
                                 })
                                 .on_click(move |_, _, cx| {
@@ -202,6 +202,7 @@ pub fn render_widget_card(
                                                 pinned_to_desktop: false,
                                                 loaded: true,
                                                 enabled: true,
+                                                theme_override: None,
                                             }
                                         });
                                         p.mouse_passthrough = !mouse_passthrough;
@@ -226,9 +227,9 @@ pub fn render_widget_card(
                                 .p(px(6.0))
                                 .rounded(px(6.0))
                                 .cursor_pointer()
-                                .bg(rgba(0xffffff0a))
-                                .text_color(rgb(0x8b949e))
-                                .hover(|s| s.bg(rgba(0xffffff15)).text_color(rgb(0xf2f2f2)))
+                                .bg(idle_bg)
+                                .text_color(t.text_secondary)
+                                .hover(move |s| s.bg(idle_hover_bg).text_color(text_primary))
                                 .on_click(move |_, _, cx| {
                                     let cb = cx
                                         .try_global::<widget_core::OpenPluginSettingsCallback>()
@@ -277,6 +278,7 @@ pub fn render_widget_card(
                                                 pinned_to_desktop: false,
                                                 loaded: true,
                                                 enabled: true,
+                                                theme_override: None,
                                             }
                                         });
                                         p.loaded = new_loaded;
@@ -317,6 +319,7 @@ pub fn render_widget_card(
                                                 pinned_to_desktop: false,
                                                 loaded: true,
                                                 enabled: true,
+                                                theme_override: None,
                                             }
                                         });
                                         p.enabled = new_enabled;

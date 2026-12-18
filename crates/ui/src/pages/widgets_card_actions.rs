@@ -272,6 +272,7 @@ fn enable_local_plugin(pid: &str, cx: &mut App) {
                 pinned_to_desktop: false,
                 loaded: true,
                 enabled: true,
+                theme_override: None,
             });
         cfg.loaded = true;
         cfg.enabled = true;

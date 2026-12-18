@@ -108,6 +108,20 @@ pub fn spawn_plugin_window_and_bind(cx: &mut App, plugin: Arc<dyn widget_core::P
                     &plugin_id,
                     config.as_ref(),
                 );
+                if let Some(ref cfg) = config {
+                    let skins = widget_core::theme::all_skins();
+                    let ov = cfg
+                        .plugins
+                        .get(&plugin_id)
+                        .and_then(|p| p.theme_override.as_ref());
+                    let surface =
+                        widget_core::theme::resolve_plugin_surface_mode(&cfg.theme, &skins, ov);
+                    widget_core::theme::apply_window_surface_mode(
+                        hwnd,
+                        surface,
+                        cfg.theme.blur_enabled,
+                    );
+                }
                 cx.update_global::<WindowManager, _>(|wm, _| {
                     if let Some(e) = wm.widget_windows.get_mut(&plugin_id) {
                         e.2 = owner_hwnd;

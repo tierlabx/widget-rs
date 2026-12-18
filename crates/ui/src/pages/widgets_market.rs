@@ -197,14 +197,18 @@ pub fn render_market_banners(cx: &mut App) -> Option<gpui::AnyElement> {
                         .child(gpui_component::Icon::new(icon).size(px(15.0)))
                         .child(div().text_xs().child(msg.clone())),
                 )
-                .child(
+                .child({
+                    let t = widget_core::theme::current_panel_palette();
+                    let hover_bg = t.bg_hover;
+                    let text_primary = t.text_primary;
                     div()
                         .id("btn-close-market-notice")
                         .cursor_pointer()
                         .p(px(4.0))
                         .rounded(px(4.0))
-                        .text_color(rgb(0xa1a1aa))
-                        .hover(|s| s.bg(rgba(0xffffff15)).text_color(rgb(0xffffff)))
+                        .text_color(t.text_secondary)
+                        .hover(move |s| s.bg(hover_bg).text_color(text_primary))
+                }
                         .on_click(|_, _, cx| {
                             clear_marketplace_notice(cx);
                         })
@@ -297,18 +301,22 @@ fn render_retry_banner(text: String, bg: Rgba, border: Rgba, text_color: Rgba) -
         .border_color(border)
         .child(div().flex_1().text_xs().text_color(text_color).child(text))
         .child(
-            div()
-                .id("btn-retry-marketplace-index")
-                .flex()
-                .items_center()
-                .gap(px(4.0))
-                .px(px(10.0))
-                .py(px(4.0))
-                .rounded(px(6.0))
-                .cursor_pointer()
-                .bg(rgba(0xffffff12))
-                .text_color(rgb(0xf4f4f5))
-                .hover(|s| s.bg(rgba(0xffffff22)))
+            {
+                let t = widget_core::theme::current_panel_palette();
+                let hover_bg = t.bg_hover;
+                div()
+                    .id("btn-retry-marketplace-index")
+                    .flex()
+                    .items_center()
+                    .gap(px(4.0))
+                    .px(px(10.0))
+                    .py(px(4.0))
+                    .rounded(px(6.0))
+                    .cursor_pointer()
+                    .bg(t.bg_elevated)
+                    .text_color(t.text_primary)
+                    .hover(move |s| s.bg(hover_bg))
+            }
                 .on_click(|_, _, cx| {
                     fetch_marketplace_index(true, cx);
                 })

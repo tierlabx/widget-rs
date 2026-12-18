@@ -128,6 +128,20 @@ pub fn spawn_hwnd_polling_task(cx: &mut App, store: Arc<Store>) {
                     id.as_str(),
                     config.as_ref(),
                 );
+                if let Some(ref cfg) = config {
+                    let skins = widget_core::theme::all_skins();
+                    let ov = cfg
+                        .plugins
+                        .get(id.as_str())
+                        .and_then(|p| p.theme_override.as_ref());
+                    let surface =
+                        widget_core::theme::resolve_plugin_surface_mode(&cfg.theme, &skins, ov);
+                    widget_core::theme::apply_window_surface_mode(
+                        *hwnd,
+                        surface,
+                        cfg.theme.blur_enabled,
+                    );
+                }
                 if let Some(e) = wm.widget_windows.get_mut(id.as_str()) {
                     e.2 = owner_hwnd;
                 }

@@ -2,6 +2,7 @@ use crate::config::{ScreenTranslateConfig, PLUGIN_ID};
 use crate::history;
 use crate::types::HistoryItem;
 use crate::view_item::render_history_item;
+use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{Icon, IconName};
@@ -162,6 +163,9 @@ impl Render for TranslateWidget {
             }
         }
 
+        let t = widget_core::theme::active_theme(cx).widget;
+        let is_pure_transparent = t.is_pure_transparent();
+
         div()
             .flex()
             .flex_col()
@@ -169,10 +173,9 @@ impl Render for TranslateWidget {
             .p(px(12.0))
             .gap(px(8.0))
             .rounded(px(12.0))
-            .bg(rgba(0x0d1117cc))
-            .border_1()
-            .border_color(rgba(0xffffff1a))
-            .text_color(rgb(0xe6edf3))
+            .bg(t.bg_base)
+            .when(!is_pure_transparent, |d| d.border_1().border_color(t.border))
+            .text_color(t.text_primary)
             .child(
                 div()
                     .flex()

@@ -34,6 +34,7 @@ pub fn render_general_settings(
         cx.notify();
     });
 
+    let t = widget_core::theme::active_theme(cx).panel;
     vec![
         div()
             .flex()
@@ -54,13 +55,13 @@ pub fn render_general_settings(
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(t.text_primary)
                                     .child("开机自启动"),
                             )
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(0x8b949e))
+                                    .text_color(t.text_secondary)
                                     .child("系统启动时自动在后台运行 Widget-RS"),
                             ),
                     )
@@ -99,13 +100,13 @@ pub fn render_general_settings(
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(t.text_primary)
                                     .child("静默启动"),
                             )
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(0x8b949e))
+                                    .text_color(t.text_secondary)
                                     .child("应用启动时在后台静默运行，不主动打开控制面板"),
                             ),
                     )
@@ -131,7 +132,7 @@ pub fn render_general_settings(
                     .gap(px(12.0))
                     .p(px(20.0))
                     .border_b_1()
-                    .border_color(rgb(0x3d3a39))
+                    .border_color(t.border_subtle)
                     .child(
                         div()
                             .flex()
@@ -141,13 +142,13 @@ pub fn render_general_settings(
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(t.text_primary)
                                     .child("自定义插件市场索引源"),
                             )
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(0x8b949e))
+                                    .text_color(t.text_secondary)
                                     .child("支持 HTTP/HTTPS 地址或本地 file:// 索引文件，留空使用官方源及加速镜像"),
                             ),
                     )
@@ -159,9 +160,9 @@ pub fn render_general_settings(
                             .w_full()
                             .px(px(10.0))
                             .py(px(6.0))
-                            .bg(rgb(0x181818))
+                            .bg(t.bg_elevated)
                             .border_1()
-                            .border_color(rgb(0x3d3a39))
+                            .border_color(t.border)
                             .rounded(px(6.0))
                             .when_some(marketplace_url_input.clone(), |d, input| {
                                 d.child(
@@ -210,13 +211,13 @@ pub fn render_general_settings(
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(t.text_primary)
                                     .child("市场索引缓存"),
                             )
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(0x8b949e))
+                                    .text_color(t.text_secondary)
                                     .child("本地缓存有效期为 12 小时，清除后将在下次访问市场时重新拉取"),
                             ),
                     )

@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 directories.workspace = true
 gpui.workspace = true
+gpui-base.workspace = true
 gpui-component.workspace = true
 gpui-shell.workspace = true
 hex.workspace = true
@@ -16,10 +17,13 @@ sha2.workspace = true
 zip.workspace = true
 anyhow = "1.0"
 raw-window-handle = "0.6"
+winreg = "0.56.0"
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Networking_WinHttp",
+    "Win32_System_LibraryLoader",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_HiDpi",

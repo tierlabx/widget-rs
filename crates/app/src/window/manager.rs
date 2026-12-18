@@ -297,6 +297,7 @@ impl WindowManager {
                     pinned_to_desktop: false,
                     loaded: true,
                     enabled: true,
+                    theme_override: None,
                 });
                 let entry = config.plugins.entry(id.to_string()).or_insert(plugin_cfg);
                 // 逻辑坐标由 get_window_bounds 计算（GetWindowRect / actual_scale），

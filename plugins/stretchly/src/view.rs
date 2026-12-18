@@ -165,27 +165,31 @@ impl Render for StretchlyWidget {
         let show_details = self.show_details;
         let dots: Vec<bool> = (0..mini_total).map(|i| i < mini_taken).collect();
 
+        let t = widget_core::theme::active_theme(cx).widget;
+        let is_pure_transparent = t.is_pure_transparent();
+
         div()
             .relative()
             .flex()
             .flex_col()
             .flex_1()
             .size_full()
-            .bg(rgba(0x070d18a8))
+            .bg(t.bg_base)
+            .text_color(t.text_primary)
             .rounded(px(16.0))
-            .border_1()
-            .border_color(rgba(0xa8dcff38))
+            .when(!is_pure_transparent, |d| d.border_1().border_color(t.border))
             .overflow_hidden()
-            // 顶部 1px 玻璃折射高光线
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(1.0))
-                    .bg(rgba(0xffffff33)),
-            )
+            .when(!is_pure_transparent, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(1.0))
+                        .bg(t.border_subtle),
+                )
+            })
             .child(
                 div()
                     .flex()

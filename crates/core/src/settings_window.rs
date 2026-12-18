@@ -23,6 +23,7 @@ pub fn default_settings_window_options(_cx: &App, size_tuple: (f32, f32)) -> Win
 /// 渲染标准设置窗口标题栏（含左侧原生窗口拖拽区域与右侧标准关闭按钮）
 pub fn render_settings_titlebar(title: impl Into<SharedString>) -> impl IntoElement {
     let title_str = title.into();
+    let t = crate::theme::current_panel_palette();
     div()
         .flex()
         .justify_between()
@@ -30,9 +31,9 @@ pub fn render_settings_titlebar(title: impl Into<SharedString>) -> impl IntoElem
         .w_full()
         .h(px(46.0))
         .flex_shrink_0()
-        .bg(rgb(0x161b22))
+        .bg(t.bg_surface)
         .border_b_1()
-        .border_color(rgb(0x30363d))
+        .border_color(t.border)
         .child(
             div()
                 .flex()
@@ -60,7 +61,7 @@ pub fn render_settings_titlebar(title: impl Into<SharedString>) -> impl IntoElem
                     div()
                         .text_sm()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0xe6edf3))
+                        .text_color(t.text_primary)
                         .child(title_str),
                 ),
         )
@@ -72,7 +73,7 @@ pub fn render_settings_titlebar(title: impl Into<SharedString>) -> impl IntoElem
                 .w(px(46.0))
                 .h_full()
                 .hover(|s| s.bg(rgb(0xe81123)).text_color(rgb(0xffffff)))
-                .text_color(rgb(0x8b949e))
+                .text_color(t.text_secondary)
                 .cursor_pointer()
                 .id("settings-close-btn")
                 .on_click(|_, win, cx| {
@@ -87,38 +88,41 @@ pub fn render_settings_titlebar(title: impl Into<SharedString>) -> impl IntoElem
 
 /// 渲染标准设置区块小标题
 pub fn settings_section_header(title: impl Into<SharedString>) -> impl IntoElement {
+    let t = crate::theme::current_panel_palette();
     div()
         .text_xs()
         .font_weight(FontWeight::BOLD)
-        .text_color(rgb(0x8b949e))
+        .text_color(t.text_secondary)
         .pt(px(4.0))
         .pb(px(2.0))
         .child(title.into())
 }
 
-/// 标准设置卡片容器（深色 GitHub Dark 风格 #161b22，边框 #30363d）
+/// 标准设置卡片容器（跟随当前激活主题 panel 色板）
 pub fn settings_card() -> Div {
+    let t = crate::theme::current_panel_palette();
     div()
         .flex()
         .flex_col()
         .w_full()
         .rounded(px(8.0))
-        .bg(rgb(0x161b22))
+        .bg(t.bg_surface)
         .border_1()
-        .border_color(rgb(0x30363d))
+        .border_color(t.border)
 }
 
 /// 封装整个设置弹窗的标准外壳布局
 ///
 /// 包含标准背景、统一边框、标题栏拖拽、右上角关闭按钮与内嵌滚动容器
 pub fn render_settings_shell(title: impl Into<SharedString>, content: impl IntoElement) -> Div {
+    let t = crate::theme::current_panel_palette();
     div()
         .flex()
         .flex_col()
         .size_full()
-        .bg(rgb(0x0d1117))
+        .bg(t.bg_base)
         .border_1()
-        .border_color(rgb(0x30363d))
+        .border_color(t.border)
         .child(render_settings_titlebar(title))
         .child(
             div()

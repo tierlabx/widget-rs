@@ -164,5 +164,6 @@ fn default_plugin_config() -> PluginConfig {
         pinned_to_desktop: false,
         loaded: true,
         enabled: true,
+        theme_override: None,
     }
 }

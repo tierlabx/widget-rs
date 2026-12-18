@@ -6,6 +6,7 @@ pub mod marketplace;
 pub mod monitor;
 pub mod paths;
 mod settings_window;
+pub mod theme;
 mod widget_window;
 mod window_ops;
 
@@ -30,8 +31,8 @@ pub use settings_window::{
     settings_card, settings_section_header,
 };
 pub use widget_window::{
-    default_widget_window_options, default_widget_window_options_blurred, WidgetContent,
-    WidgetWindow,
+    default_widget_window_options, default_widget_window_options_blurred,
+    default_widget_window_options_themed, WidgetContent, WidgetWindow,
 };
 pub use window_ops::*;
 
@@ -81,6 +82,9 @@ pub struct PluginConfig {
     pub loaded: bool,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// 单插件可选主题/材质覆写
+    #[serde(default)]
+    pub theme_override: Option<theme::PluginThemeOverride>,
 }
 
 /// 应用全局配置（可被序列化存储）
@@ -97,6 +101,9 @@ pub struct AppConfig {
     /// 自定义插件市场索引 URL（留空则使用官方默认源及国内加速镜像）
     #[serde(default)]
     pub marketplace_url: String,
+    /// 全局主题与皮肤配置
+    #[serde(default)]
+    pub theme: theme::ThemeConfig,
     /// 各插件位置，键为插件 ID，例如 "sticky_widget"
     #[serde(default)]
     pub plugins: HashMap<String, PluginConfig>,
@@ -112,6 +119,7 @@ impl Default for AppConfig {
             silent_start: false,
             auto_check_update: true,
             marketplace_url: String::new(),
+            theme: theme::ThemeConfig::default(),
             plugins: HashMap::new(),
             plugin_data: HashMap::new(),
         }

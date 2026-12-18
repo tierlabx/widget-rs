@@ -6,19 +6,21 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 pub fn render_titlebar(
     _window: &mut Window,
-    _cx: &mut Context<crate::main_window::MainWindow>,
+    cx: &mut Context<crate::main_window::MainWindow>,
     is_maximized: bool,
 ) -> impl IntoElement {
     let is_max = is_maximized;
+    let t = widget_core::theme::active_theme(cx).panel;
+    let hover_bg = t.bg_hover;
     div()
         .flex()
         .justify_between()
         .items_center()
         .w_full()
         .h(px(48.0))
-        .bg(rgb(0x101010))
+        .bg(t.bg_sidebar)
         .border_b_1()
-        .border_color(rgb(0x3d3a39))
+        .border_color(t.border)
         .child(
             div()
                 .flex()
@@ -66,14 +68,14 @@ pub fn render_titlebar(
                         .justify_center()
                         .items_center()
                         .id("min-btn")
-                        .hover(|s| s.bg(rgba(0xffffff1a)))
+                        .hover(move |s| s.bg(hover_bg))
                         .on_click(|_, win, _| {
                             win.minimize_window();
                         })
                         .child(
-                            div().text_color(rgb(0x8b949e)).child(gpui_component::Icon::new(
-                                gpui_component::IconName::Minus,
-                            )),
+                            div().text_color(t.text_secondary).child(
+                                gpui_component::Icon::new(gpui_component::IconName::Minus),
+                            ),
                         ),
                 )
                 .child(
@@ -85,7 +87,7 @@ pub fn render_titlebar(
                         .justify_center()
                         .items_center()
                         .id("max-btn")
-                        .hover(|s| s.bg(rgba(0xffffff1a)))
+                        .hover(move |s| s.bg(hover_bg))
                         .on_click(move |_, win, cx| {
                             let main_win_handle = gpui::Window::window_handle(win);
                             let mut hwnd_opt = None;
@@ -138,7 +140,7 @@ pub fn render_titlebar(
                                 .detach();
                         })
                         .child(
-                            div().text_color(rgb(0x8b949e)).child(gpui_component::Icon::new(
+                            div().text_color(t.text_secondary).child(gpui_component::Icon::new(
                                 if is_max {
                                     gpui_component::IconName::Minimize
                                 } else {
@@ -179,7 +181,7 @@ pub fn render_titlebar(
                             }
                         })
                         .child(
-                            div().text_color(rgb(0x8b949e)).child(gpui_component::Icon::new(
+                            div().text_color(t.text_secondary).child(gpui_component::Icon::new(
                                 gpui_component::IconName::Close,
                             )),
                         ),

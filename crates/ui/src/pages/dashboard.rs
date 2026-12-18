@@ -40,6 +40,10 @@ pub fn render_dashboard_content(
 
     let total_mem = get_private_memory_usage();
     let mem_str = format!("{:.1} MB", total_mem as f64 / 1024.0 / 1024.0);
+    let t = widget_core::theme::active_theme(cx).panel;
+    let accent_hover_bg = widget_core::theme::with_alpha(t.accent, 0.22);
+    let accent_card_bg = widget_core::theme::with_alpha(t.accent, 0.08);
+    let accent_card_border = widget_core::theme::with_alpha(t.accent, 0.25);
 
     vec![
         div()
@@ -58,12 +62,12 @@ pub fn render_dashboard_content(
                         .px(px(20.0))
                         .py(px(12.0))
                         .rounded(px(8.0))
-                        .bg(rgba(0x00d99218))
+                        .bg(t.accent_soft)
                         .border_1()
-                        .border_color(rgb(0x00d992))
+                        .border_color(t.accent)
                         .id("edit-mode-btn")
                         .cursor_pointer()
-                        .hover(|s| s.bg(rgba(0x00d99230)))
+                        .hover(move |s| s.bg(accent_hover_bg))
                         .on_click(|_, _, cx| {
                             let mut was_edit_mode = false;
                             let mut is_edit = false;
@@ -87,14 +91,14 @@ pub fn render_dashboard_content(
                         .child(
                             div()
                                 .text_base()
-                                .text_color(rgb(0x2fd6a1))
+                                .text_color(t.accent)
                                 .child(if is_edit_mode { "✓" } else { "+" }),
                         )
                         .child(
                             div()
                                 .text_base()
                                 .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(0x2fd6a1))
+                                .text_color(t.accent)
                                 .child(if is_edit_mode {
                                     "完成排版"
                                 } else {
@@ -112,33 +116,33 @@ pub fn render_dashboard_content(
                 gpui_component::IconName::Star,
                 running_widgets.to_string(),
                 "运行中",
-                rgb(0x00d992),
-                rgba(0x00d9920d),
-                rgba(0x00d99225),
+                t.accent,
+                accent_card_bg,
+                accent_card_border,
             ))
             .child(render_stat_card(
                 gpui_component::IconName::CircleX,
                 stopped_widgets.to_string(),
                 "已停止",
-                rgb(0x8b949e),
-                rgba(0xffffff06),
-                rgba(0x3d3a3960),
+                t.text_secondary,
+                t.bg_surface,
+                t.border,
             ))
             .child(render_stat_card(
                 gpui_component::IconName::GalleryVerticalEnd,
                 total_widgets.to_string(),
                 "小部件总数",
-                rgb(0xb8b3b0),
-                rgba(0xffffff06),
-                rgba(0x3d3a3960),
+                t.text_secondary,
+                t.bg_surface,
+                t.border,
             ))
             .child(render_stat_card(
                 gpui_component::IconName::LayoutDashboard,
                 mem_str,
                 "主进程物理内存",
-                rgb(0x00d992),
-                rgba(0x00d9920d),
-                rgba(0x00d99225),
+                t.accent,
+                accent_card_bg,
+                accent_card_border,
             ))
             .into_any_element(),
         div()
@@ -156,13 +160,13 @@ pub fn render_dashboard_content(
                         div()
                             .text_lg()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(0xf2f2f2))
+                            .text_color(t.text_primary)
                             .child("已安装的小部件"),
                     )
                     .child(
                         div()
                             .text_sm()
-                            .text_color(rgb(0x8b949e))
+                            .text_color(t.text_secondary)
                             .child(format!("{} 个小部件", total_widgets)),
                     ),
             )

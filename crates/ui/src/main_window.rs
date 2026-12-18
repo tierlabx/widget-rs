@@ -30,7 +30,10 @@ pub struct MainWindow {
     pub widgets_search_input: Option<Entity<InputState>>,
     pub confirm_uninstall_id: Option<String>,
     pub marketplace_url_input: Option<Entity<InputState>>,
+    pub wallpaper_path_input: Option<Entity<InputState>>,
     pub logs_snapshot: Option<crate::pages::settings::logs::LogsSnapshot>,
+    pub hovered_skin_id: Option<String>,
+    pub theme_export_notice: Option<String>,
 }
 
 impl Default for MainWindow {
@@ -44,7 +47,7 @@ impl MainWindow {
         Self {
             is_maximized: false,
             nav_page: NavPage::Dashboard,
-            settings_tab: SettingsTab::About,
+            settings_tab: SettingsTab::General,
             settings_search_input: None,
             settings_collapsed_groups: [false; 3],
             settings_anim_tokens: [0; 3],
@@ -53,7 +56,10 @@ impl MainWindow {
             widgets_search_input: None,
             confirm_uninstall_id: None,
             marketplace_url_input: None,
+            wallpaper_path_input: None,
             logs_snapshot: None,
+            hovered_skin_id: None,
+            theme_export_notice: None,
         }
     }
 }
@@ -105,6 +111,22 @@ impl Render for MainWindow {
             self.marketplace_url_input = Some(input);
         }
 
+        if self.nav_page == NavPage::Settings
+            && self.settings_tab == SettingsTab::Appearance
+            && self.wallpaper_path_input.is_none()
+        {
+            let initial_wp = cx
+                .try_global::<widget_core::AppConfig>()
+                .map(|c| c.theme.wallpaper_path.clone())
+                .unwrap_or_default();
+            let input = cx.new(|cx| {
+                InputState::new(window, cx)
+                    .default_value(initial_wp)
+                    .placeholder("输入本地图片路径（PNG/JPG/WebP），留空关闭壁纸...")
+            });
+            self.wallpaper_path_input = Some(input);
+        }
+
         let is_visible = cx
             .try_global::<widget_core::UIState>()
             .is_none_or(|s| s.is_visible);
@@ -138,14 +160,16 @@ impl Render for MainWindow {
             self.logs_snapshot = None;
         }
 
+        let panel_theme = widget_core::theme::active_theme(cx).panel;
         let root = div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgba(0x050507f2))
+            .bg(panel_theme.bg_base)
             .border_1()
-            .border_color(rgb(0x3d3a39))
+            .border_color(panel_theme.border)
+            .child(crate::components::theme_backdrop::render_theme_backdrop(cx))
             .child(render_titlebar(window, cx, is_maximized))
             .child(
                 div()
@@ -188,9 +212,12 @@ impl Render for MainWindow {
                             settings_tab,
                             &self.settings_search_input,
                             &self.marketplace_url_input,
+                            &self.wallpaper_path_input,
                             self.settings_collapsed_groups,
                             self.settings_anim_tokens,
                             self.logs_snapshot.as_ref(),
+                            self.hovered_skin_id.as_deref(),
+                            self.theme_export_notice.as_deref(),
                             cx,
                         )
                         .into_any_element(),

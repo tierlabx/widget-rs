@@ -176,6 +176,11 @@ impl Store {
                                 config.auto_check_update = item.1.parse().unwrap_or(true)
                             }
                             "marketplace_url" => config.marketplace_url = item.1,
+                            "theme" => {
+                                if let Ok(theme_cfg) = serde_json::from_str(&item.1) {
+                                    config.theme = theme_cfg;
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -205,6 +210,7 @@ impl Store {
                         pinned_to_desktop: row.get::<_, i32>(12)? != 0,
                         loaded: row.get::<_, i32>(13)? != 0,
                         enabled: row.get::<_, i32>(14)? != 0,
+                        theme_override: None,
                     };
                     Ok((id, plugin_cfg))
                 });
@@ -280,6 +286,9 @@ impl Store {
                 "marketplace_url",
                 &config.marketplace_url
             ])?;
+            if let Ok(theme_json) = serde_json::to_string(&config.theme) {
+                stmt.execute(rusqlite::params!["theme", theme_json])?;
+            }
         }
 
         // 2. 保存 plugin_configs（UPSERT 并清理已移除记录）

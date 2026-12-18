@@ -7,6 +7,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SettingsTab {
     General,
+    Appearance,
     Logs,
     Shortcuts,
     About,
@@ -36,6 +37,12 @@ const MENU_GROUPS: [MenuGroupDef; 3] = [
                 id: "settings-menu-general",
                 label: "启动与常规",
                 keywords: &["启动", "常规", "开机", "自启动", "general", "start", "boot"],
+            },
+            MenuItemDef {
+                tab: SettingsTab::Appearance,
+                id: "settings-menu-appearance",
+                label: "外观与主题",
+                keywords: &["外观", "主题", "皮肤", "透明", "深色", "浅色", "appearance", "theme", "skin"],
             },
             MenuItemDef {
                 tab: SettingsTab::Logs,
@@ -91,6 +98,7 @@ pub fn render_settings_menu(
     anim_tokens: [u32; 3],
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let search_input = search_input.clone();
 
     let query = search_input
@@ -182,23 +190,13 @@ pub fn render_settings_menu(
             .py(px(4.0))
             .rounded(px(4.0))
             .cursor_pointer()
-            .hover(|s| s.bg(rgba(0xffffff08)))
+            .hover({ let h = t.bg_hover; move |s| s.bg(h) })
             .on_click(toggle_handler)
             .child(
-                div()
-                    .text_xs()
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(rgb(0x8b949e))
-                    .child(group.title),
+                div().text_xs().font_weight(FontWeight::BOLD).text_color(t.text_secondary).child(group.title),
             )
             .child(
-                div()
-                    .text_color(rgb(0x5a5f67))
-                    .child(gpui_component::Icon::new(if is_collapsed {
-                        IconName::ChevronRight
-                    } else {
-                        IconName::ChevronDown
-                    })),
+                div().text_color(t.text_muted).child(gpui_component::Icon::new(if is_collapsed { IconName::ChevronRight } else { IconName::ChevronDown })),
             );
 
         if is_searching {
@@ -271,12 +269,11 @@ pub fn render_settings_menu(
         .flex_shrink_0()
         .w(px(190.0))
         .h_full()
-        .bg(rgb(0x0e0e0e))
+        .bg(t.bg_sidebar)
         .border_r_1()
-        .border_color(rgb(0x2d2a29))
+        .border_color(t.border)
         .p(px(16.0))
         .gap(px(16.0))
-        // 搜索输入框
         .child(
             div()
                 .flex()
@@ -284,27 +281,25 @@ pub fn render_settings_menu(
                 .gap(px(6.0))
                 .px(px(8.0))
                 .py(px(4.0))
-                .bg(rgb(0x181818))
+                .bg(t.bg_elevated)
                 .border_1()
-                .border_color(rgb(0x3d3a39))
+                .border_color(t.border)
                 .rounded(px(6.0))
-                .child(
-                    div()
-                        .text_color(rgb(0x8b949e))
-                        .child(gpui_component::Icon::new(IconName::Search)),
-                )
+                .child(div().text_color(t.text_secondary).child(gpui_component::Icon::new(IconName::Search)))
                 .child(div().flex_1().when_some(search_input, |d, input| {
                     d.child(Input::new(&input).appearance(false).bordered(false))
                 }))
                 .when(is_searching, |d| {
+                    let h_bg = t.bg_hover;
+                    let h_fg = t.text_primary;
                     d.child(
                         div()
                             .id("clear-search-btn")
                             .cursor_pointer()
                             .p(px(2.0))
                             .rounded(px(4.0))
-                            .text_color(rgb(0x8b949e))
-                            .hover(|s| s.text_color(rgb(0xf2f2f2)).bg(rgba(0xffffff15)))
+                            .text_color(t.text_secondary)
+                            .hover(move |s| s.text_color(h_fg).bg(h_bg))
                             .on_click(clear_handler)
                             .child(gpui_component::Icon::new(IconName::Close)),
                     )
@@ -323,7 +318,7 @@ pub fn render_settings_menu(
                             .px(px(8.0))
                             .py(px(12.0))
                             .text_xs()
-                            .text_color(rgb(0x8b949e))
+                            .text_color(t.text_secondary)
                             .child("未找到匹配栏目"),
                     )
                 }),
@@ -337,7 +332,10 @@ fn menu_sub_item(
     current: SettingsTab,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let active = tab == current;
+    let active_border = widget_core::theme::with_alpha(t.accent, 0.28);
+    let hover_bg = t.bg_hover;
     let handler = cx.listener(move |this, _: &ClickEvent, _, cx| {
         this.settings_tab = tab;
         if tab == SettingsTab::Logs {
@@ -354,31 +352,15 @@ fn menu_sub_item(
         .px(px(12.0))
         .py(px(6.0))
         .rounded(px(6.0))
-        .when(active, |d| {
-            d.bg(rgba(0x00d9921a))
-                .border_1()
-                .border_color(rgba(0x00d99230))
-        })
+        .when(active, |d| d.bg(t.accent_soft).border_1().border_color(active_border))
         .cursor_pointer()
-        .hover(
-            move |s: gpui::StyleRefinement| {
-                if !active {
-                    s.bg(rgba(0xffffff08))
-                } else {
-                    s
-                }
-            },
-        )
+        .hover(move |s: gpui::StyleRefinement| if !active { s.bg(hover_bg) } else { s })
         .on_click(handler)
         .child(
             div()
                 .text_sm()
-                .font_weight(if active {
-                    FontWeight::SEMIBOLD
-                } else {
-                    FontWeight::NORMAL
-                })
-                .text_color(if active { rgb(0x00d992) } else { rgb(0xb8b3b0) })
+                .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .text_color(if active { t.accent } else { t.text_secondary })
                 .child(label),
         )
 }

@@ -48,6 +48,7 @@ impl IntoElement for Card {
     type Element = AnyElement;
 
     fn into_element(self) -> Self::Element {
+        let t = widget_core::theme::current_panel_palette();
         let mut container = div()
             .flex_1()
             .flex()
@@ -55,9 +56,9 @@ impl IntoElement for Card {
             .p(px(16.0))
             .gap(px(12.0))
             .rounded(px(8.0))
-            .bg(rgb(0x101010))
+            .bg(t.bg_surface)
             .border_1()
-            .border_color(rgb(0x3d3a39));
+            .border_color(t.border);
 
         if let Some(h) = self.height {
             container = container.h(h);

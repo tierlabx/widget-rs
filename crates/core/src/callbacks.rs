@@ -61,3 +61,15 @@ pub struct OpenPluginDirCallback(
     pub std::sync::Arc<dyn Fn(&mut App, std::path::PathBuf) + Send + Sync>,
 );
 impl Global for OpenPluginDirCallback {}
+
+/// 同步全部桌面小组件窗口 Win32 DWM 表面材质的回调：(cx, surface_mode, blur_enabled)
+#[derive(Clone)]
+pub struct SyncWidgetSurfacesCallback(
+    pub std::sync::Arc<dyn Fn(&mut App, crate::theme::SurfaceMode, bool) + Send + Sync>,
+);
+impl Global for SyncWidgetSurfacesCallback {}
+
+/// 打开自定义主题目录的回调
+#[derive(Clone)]
+pub struct OpenThemesDirCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
+impl Global for OpenThemesDirCallback {}

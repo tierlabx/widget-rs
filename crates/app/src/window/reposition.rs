@@ -80,6 +80,7 @@ pub fn reposition_all_to_valid_screens(
                     pinned_to_desktop: false,
                     loaded: true,
                     enabled: true,
+                    theme_override: None,
                 });
         entry.phys_x = nx;
         entry.phys_y = ny;

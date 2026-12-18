@@ -61,16 +61,56 @@ fn main() {
     app.run(move |cx| {
         // 初始化全局状态和组件资产
         gpui_kit::init(cx);
-        // 全局启用深色主题（让所有 Input 输入框、文字、光标默认呈现纯白色）
-        gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
-        // 将 gpui_component 和 gpui_base 的 Theme 默认背景色改为 100% 全透明，杜绝小组件窗口被刷上底板
-        gpui_component::Theme::update(cx, |theme| {
-            theme.colors.background = gpui::hsla(0.0, 0.0, 0.0, 0.0);
-            theme.tokens.background = gpui::hsla(0.0, 0.0, 0.0, 0.0).into();
-        });
-        gpui_base::Theme::global_mut(cx).tokens.colors.background = gpui::hsla(0.0, 0.0, 0.0, 0.0);
 
         cx.set_global(app_config.clone());
+
+        // 注册桌面小组件 DWM 表面材质同步回调（供主题热切换调用）
+        cx.set_global(widget_core::SyncWidgetSurfacesCallback(
+            std::sync::Arc::new(
+                move |cx: &mut App, default_surface: widget_core::theme::SurfaceMode, blur_enabled: bool| {
+                    let entries: Vec<(String, isize)> = cx
+                        .try_global::<WindowManager>()
+                        .map(|wm| {
+                            wm.widget_windows
+                                .iter()
+                                .filter(|(_, (_, hwnd, _))| *hwnd != 0)
+                                .map(|(id, (_, hwnd, _))| (id.clone(), *hwnd))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let cfg = cx.try_global::<AppConfig>().cloned();
+                    let skins = widget_core::theme::all_skins();
+                    for (plugin_id, hwnd) in entries {
+                        let surface = if let Some(ref app_cfg) = cfg {
+                            let ov = app_cfg
+                                .plugins
+                                .get(&plugin_id)
+                                .and_then(|p| p.theme_override.as_ref());
+                            widget_core::theme::resolve_plugin_surface_mode(
+                                &app_cfg.theme,
+                                &skins,
+                                ov,
+                            )
+                        } else {
+                            default_surface
+                        };
+                        widget_core::theme::apply_window_surface_mode(hwnd, surface, blur_enabled);
+                    }
+                },
+            ),
+        ));
+
+        // 注册打开自定义主题目录回调
+        cx.set_global(widget_core::OpenThemesDirCallback(std::sync::Arc::new(
+            move |_cx: &mut App| {
+                let dir = widget_core::theme::get_themes_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                let _ = std::process::Command::new("explorer").arg(&dir).spawn();
+            },
+        )));
+
+        // 应用持久化的全局主题与皮肤（同步 gpui_component 明暗态 + 透明底板守卫）
+        widget_core::theme::apply_theme(cx, &app_config.theme);
 
         // 提取并存储全局 PluginList 元数据
         let metadata_list = pm.build_metadata_list();

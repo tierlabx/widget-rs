@@ -9841,6 +9841,7 @@ version = "0.13.0"
 dependencies = [
  "anyhow",
  "directories",
+ "gpui-base",
  "gpui-component",
  "gpui-pre",
  "gpui-shell",
@@ -9851,6 +9852,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "windows-sys 0.61.2",
+ "winreg 0.56.0",
  "zip",
 ]
 

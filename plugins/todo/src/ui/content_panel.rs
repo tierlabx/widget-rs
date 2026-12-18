@@ -34,34 +34,37 @@ pub fn render_content_panel<V: 'static>(
     let completed_elements = props.completed_elements;
     let completed_count = completed_elements.len();
 
+    let theme = widget_core::theme::active_theme(cx).widget;
+    let is_pure_transparent = theme.is_pure_transparent();
+
     div()
         .relative()
         .flex_1()
         .h_full()
         .min_h_0()
-        .bg(rgba(0x070d18a8))
+        .bg(theme.bg_base)
         .rounded(px(16.0))
-        .border_1()
-        .border_color(rgba(0xa8dcff38))
+        .when(!is_pure_transparent, |d| d.border_1().border_color(theme.border))
         .p(px(6.0))
         .overflow_hidden()
-        // 顶部 1px 玻璃折射高光线
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(1.0))
-                .bg(rgba(0xffffff33)),
-        )
+        .when(!is_pure_transparent, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.0))
+                    .bg(theme.border_subtle),
+            )
+        })
         .child(
             div()
                 .flex()
                 .flex_col()
                 .size_full()
                 .min_h_0()
-                .bg(rgba(0x04091238)) // 无框深井凹槽（22% 压暗，净透光 26.5%）
+                .bg(theme.bg_surface)
                 .rounded(px(10.0))
                 .p(px(10.0))
                 .gap(px(8.0))
@@ -83,7 +86,7 @@ pub fn render_content_panel<V: 'static>(
                                     div()
                                         .text_size(px(12.0))
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0xf5f8fc))
+                                        .text_color(theme.text_primary)
                                         .child(if let Some(t) = &active_tag_obj {
                                             t.name.clone()
                                         } else {
@@ -93,7 +96,7 @@ pub fn render_content_panel<V: 'static>(
                                 .child(
                                     div()
                                         .text_size(px(11.0))
-                                        .text_color(rgba(0xe2ecf8cc))
+                                        .text_color(theme.text_secondary)
                                         .child(format!("{} 项", pending_count)),
                                 ),
                         )

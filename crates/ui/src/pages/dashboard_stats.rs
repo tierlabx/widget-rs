@@ -74,7 +74,7 @@ pub fn render_stat_card(
                     div()
                         .text_xl()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0xf2f2f2))
+                        .text_color(widget_core::theme::current_panel_palette().text_primary)
                         .child(num.into()),
                 )
                 .child(

@@ -124,6 +124,9 @@ fn render_search_box(
         }
     });
 
+    let t = widget_core::theme::active_theme(cx).panel;
+    let hover_bg = t.bg_hover;
+    let text_primary = t.text_primary;
     div()
         .flex()
         .items_center()
@@ -131,13 +134,13 @@ fn render_search_box(
         .gap(px(6.0))
         .px(px(10.0))
         .py(px(4.0))
-        .bg(rgb(0x101014))
+        .bg(t.bg_surface)
         .border_1()
-        .border_color(rgb(0x27272a))
+        .border_color(t.border)
         .rounded(px(8.0))
         .child(
             div()
-                .text_color(rgb(0x8b949e))
+                .text_color(t.text_secondary)
                 .child(gpui_component::Icon::new(gpui_component::IconName::Search).size(px(14.0))),
         )
         .child(div().flex_1().when_some(search_clone, |d, input| {
@@ -150,8 +153,8 @@ fn render_search_box(
                     .cursor_pointer()
                     .p(px(2.0))
                     .rounded(px(4.0))
-                    .text_color(rgb(0x8b949e))
-                    .hover(|s| s.text_color(rgb(0xffffff)).bg(rgba(0xffffff15)))
+                    .text_color(t.text_secondary)
+                    .hover(move |s| s.text_color(text_primary).bg(hover_bg))
                     .on_click(clear_handler)
                     .child(
                         gpui_component::Icon::new(gpui_component::IconName::Close).size(px(13.0)),
@@ -168,15 +171,16 @@ fn render_filter_tabs(
     external: usize,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     div()
         .flex()
         .items_center()
         .gap(px(4.0))
         .p(px(4.0))
         .rounded(px(8.0))
-        .bg(rgb(0x101014))
+        .bg(t.bg_surface)
         .border_1()
-        .border_color(rgb(0x27272a))
+        .border_color(t.border)
         .child(filter_tab_button(
             "filter-tab-all",
             "全部",
@@ -219,6 +223,11 @@ fn render_extension_actions(cx: &mut Context<crate::main_window::MainWindow>) ->
         .try_global::<widget_core::ReloadExtensionsCallback>()
         .cloned();
 
+    let t = widget_core::theme::active_theme(cx).panel;
+    let hover_bg = t.bg_hover;
+    let text_primary = t.text_primary;
+    let accent_border = widget_core::theme::with_alpha(t.accent, 0.35);
+    let accent_hover = widget_core::theme::with_alpha(t.accent, 0.22);
     div()
         .flex()
         .items_center()
@@ -233,11 +242,11 @@ fn render_extension_actions(cx: &mut Context<crate::main_window::MainWindow>) ->
                 .py(px(6.0))
                 .rounded(px(6.0))
                 .cursor_pointer()
-                .bg(rgba(0xffffff0a))
+                .bg(t.bg_elevated)
                 .border_1()
-                .border_color(rgb(0x27272a))
-                .text_color(rgb(0xd4d4d8))
-                .hover(|s| s.bg(rgba(0xffffff15)).text_color(rgb(0xffffff)))
+                .border_color(t.border)
+                .text_color(t.text_secondary)
+                .hover(move |s| s.bg(hover_bg).text_color(text_primary))
                 .on_click(move |_, _, cx| {
                     if let Some(cb) = &open_dir_cb {
                         (cb.0)(cx);
@@ -261,11 +270,11 @@ fn render_extension_actions(cx: &mut Context<crate::main_window::MainWindow>) ->
                 .py(px(6.0))
                 .rounded(px(6.0))
                 .cursor_pointer()
-                .bg(rgba(0x00d99214))
+                .bg(t.accent_soft)
                 .border_1()
-                .border_color(rgba(0x00d99240))
-                .text_color(rgb(0x00d992))
-                .hover(|s| s.bg(rgba(0x00d99225)))
+                .border_color(accent_border)
+                .text_color(t.accent)
+                .hover(move |s| s.bg(accent_hover))
                 .on_click(move |_, _, cx| {
                     if let Some(cb) = &reload_cb {
                         (cb.0)(cx);
@@ -311,17 +320,20 @@ fn filter_tab_button(
         .cursor_pointer()
         .on_click(handler);
 
+    let t = widget_core::theme::active_theme(cx).panel;
+    let hover_bg = t.bg_hover;
+    let text_primary = t.text_primary;
     let styled = if is_active {
-        base.bg(rgba(0x00d9921a))
+        base.bg(t.accent_soft)
             .border_1()
-            .border_color(rgba(0x00d99260))
-            .text_color(rgb(0x00d992))
+            .border_color(widget_core::theme::with_alpha(t.accent, 0.45))
+            .text_color(t.accent)
     } else {
         base.bg(rgba(0x00000000))
             .border_1()
             .border_color(rgba(0x00000000))
-            .text_color(rgb(0x8b949e))
-            .hover(|s| s.bg(rgba(0xffffff0a)).text_color(rgb(0xf2f2f2)))
+            .text_color(t.text_secondary)
+            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
     };
 
     styled
@@ -341,9 +353,9 @@ fn filter_tab_button(
                 .py(px(1.0))
                 .rounded_full()
                 .bg(if is_active {
-                    rgba(0x00d9922b)
+                    widget_core::theme::with_alpha(t.accent, 0.22)
                 } else {
-                    rgba(0xffffff0f)
+                    t.bg_elevated
                 })
                 .text_xs()
                 .child(count.to_string()),

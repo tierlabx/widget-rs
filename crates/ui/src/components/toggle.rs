@@ -6,17 +6,14 @@ pub fn toggle_switch(
     enabled: bool,
     on_toggle: impl Fn(bool, &mut App) + 'static,
 ) -> impl IntoElement {
+    let t = widget_core::theme::current_panel_palette();
     div()
         .id(ElementId::Name(id.into()))
         .cursor_pointer()
         .w(px(48.0))
         .h(px(26.0))
         .rounded_full()
-        .bg(if enabled {
-            rgb(0x00d992)
-        } else {
-            rgb(0x3d3a39)
-        })
+        .bg(if enabled { t.accent } else { t.border })
         .flex()
         .items_center()
         .px(px(3.0))

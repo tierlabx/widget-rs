@@ -75,20 +75,24 @@ impl<T: WidgetContent> Render for WidgetWindow<T> {
         let drag_label = content.drag_label();
         let show_drag = content.show_drag_handle();
 
+        let widget_theme = crate::theme::active_theme(cx).widget;
+
         // 编辑模式拖拽条
         let drag_handle = if is_edit_mode && show_drag {
+            let bar_bg = widget_theme.edit_bar_bg;
+            let bar_hover = crate::theme::with_alpha(bar_bg, 0.82);
             Some(
                 div()
                     .w_full()
                     .h(px(28.0))
-                    .bg(rgb(0x00d992)) // Emerald Signal Green
+                    .bg(bar_bg)
                     .flex()
                     .justify_center()
                     .items_center()
                     .flex_shrink_0()
                     .id(SharedString::from(format!("{}-drag", plugin_id)))
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgba(0x00d992cc)))
+                    .hover(move |s| s.bg(bar_hover))
                     .on_mouse_down(MouseButton::Left, |_, window, _| {
                         start_window_drag(window);
                     })
@@ -96,7 +100,7 @@ impl<T: WidgetContent> Render for WidgetWindow<T> {
                         div()
                             .text_xs()
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(0x050507))
+                            .text_color(widget_theme.text_on_accent)
                             .child(format!(":: {} ::", drag_label)),
                     ),
             )
@@ -106,7 +110,7 @@ impl<T: WidgetContent> Render for WidgetWindow<T> {
 
         let root = div().flex().flex_col().size_full();
         let root = if is_edit_mode {
-            root.border_1().border_color(rgb(0x00d992))
+            root.border_1().border_color(widget_theme.edit_border)
         } else {
             root
         };
@@ -146,25 +150,21 @@ pub fn default_widget_window_options(
     }
 }
 
-/// 创建标准小组件窗口选项（Acrylic 毛玻璃模糊背景，适合 Todo/Fences 等半透明组件）
+/// 创建按当前主题自适应材质的小组件窗口选项
 ///
-/// 使用 `WindowBackgroundAppearance::Blurred` 启用 Windows Acrylic 效果，
-/// 插件 view 只需在根 div 上设置半透明背景色叠加即可实现磨砂玻璃效果。
-///
-/// # 参数
-/// * `cx` - GPUI 应用上下文
-/// * `plugin_id` - 插件 ID，用于从配置中读取已保存位置
-/// * `default_bounds` - 默认位置和大小 `(x, y, width, height)`
-pub fn default_widget_window_options_blurred(
+/// - 当主题为 `SurfaceMode::Blurred` 时使用 `WindowBackgroundAppearance::Blurred`
+/// - 当主题为 `SurfaceMode::PureTransparent` 或 `SurfaceMode::Solid` 时使用 `Transparent`
+pub fn default_widget_window_options_themed(
     cx: &App,
     plugin_id: &str,
     default_bounds: (f32, f32, f32, f32),
 ) -> WindowOptions {
     let resolved = crate::resolve_plugin_window_bounds(cx, plugin_id, default_bounds);
+    let _ = crate::theme::active_theme(cx);
 
     WindowOptions {
         titlebar: None,
-        window_background: WindowBackgroundAppearance::Blurred,
+        window_background: WindowBackgroundAppearance::Transparent,
         kind: WindowKind::PopUp,
         is_resizable: false,
         display_id: resolved.display_id,
@@ -174,4 +174,13 @@ pub fn default_widget_window_options_blurred(
         ))),
         ..Default::default()
     }
+}
+
+/// 创建标准小组件窗口选项（根据当前主题自动适配毛玻璃或纯透明背景）
+pub fn default_widget_window_options_blurred(
+    cx: &App,
+    plugin_id: &str,
+    default_bounds: (f32, f32, f32, f32),
+) -> WindowOptions {
+    default_widget_window_options_themed(cx, plugin_id, default_bounds)
 }

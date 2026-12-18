@@ -2,6 +2,7 @@ use crate::layout::{page_header, settings_card, settings_row};
 use gpui::*;
 
 pub fn render_shortcuts_settings() -> Vec<gpui::AnyElement> {
+    let t = widget_core::theme::current_panel_palette();
     vec![
         div()
             .flex()
@@ -22,13 +23,13 @@ pub fn render_shortcuts_settings() -> Vec<gpui::AnyElement> {
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(t.text_primary)
                                     .child("排版与吸附模式"),
                             )
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(0x8b949e))
+                                    .text_color(t.text_secondary)
                                     .child("在托盘图标或控制面板中开启排版模式后拖拽小部件"),
                             ),
                     )
@@ -36,13 +37,13 @@ pub fn render_shortcuts_settings() -> Vec<gpui::AnyElement> {
                         div()
                             .px(px(10.0))
                             .py(px(4.0))
-                            .bg(rgba(0xffffff0d))
+                            .bg(t.accent_soft)
                             .border_1()
-                            .border_color(rgba(0xffffff1a))
+                            .border_color(widget_core::theme::with_alpha(t.accent, 0.30))
                             .rounded(px(6.0))
                             .text_sm()
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(0x00d992))
+                            .text_color(t.accent)
                             .child("支持多屏磁吸"),
                     ),
             )
@@ -57,13 +58,13 @@ pub fn render_shortcuts_settings() -> Vec<gpui::AnyElement> {
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(0xf2f2f2))
+                                    .text_color(t.text_primary)
                                     .child("免打扰与鼠标穿透"),
                             )
                             .child(
                                 div()
                                     .text_sm()
-                                    .text_color(rgb(0x8b949e))
+                                    .text_color(t.text_secondary)
                                     .child("在小部件设置中可单独开启鼠标穿透与始终置顶"),
                             ),
                     )
@@ -71,13 +72,13 @@ pub fn render_shortcuts_settings() -> Vec<gpui::AnyElement> {
                         div()
                             .px(px(10.0))
                             .py(px(4.0))
-                            .bg(rgba(0xffffff0d))
+                            .bg(t.bg_elevated)
                             .border_1()
-                            .border_color(rgba(0xffffff1a))
+                            .border_color(t.border)
                             .rounded(px(6.0))
                             .text_sm()
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(0x8b949e))
+                            .text_color(t.text_secondary)
                             .child("原生级穿透"),
                     ),
             )
