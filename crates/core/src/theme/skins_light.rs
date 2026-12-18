@@ -1,4 +1,6 @@
-use super::types::{SkinBadge, SkinDecoration, SkinSpec, SkinVariant, SurfaceMode};
+use super::types::{
+    SkinBadge, SkinDecoration, SkinFont, SkinShape, SkinSpec, SkinVariant, SurfaceMode,
+};
 
 /// 内置 5 套纯透明与双色（浅/深）皮肤
 pub fn builtin_light_and_transparent_skins() -> Vec<SkinSpec> {
@@ -10,6 +12,12 @@ pub fn builtin_light_and_transparent_skins() -> Vec<SkinSpec> {
             badge: SkinBadge::Transparent,
             default_surface: SurfaceMode::PureTransparent,
             decoration: SkinDecoration::None,
+            shape: SkinShape {
+                radius_card: 10.0,
+                radius_control: 6.0,
+                radius_widget: 14.0,
+                font: SkinFont::Sans,
+            },
             dark: SkinVariant {
                 is_dark: true,
                 bg_base: 0x0d1117,
@@ -39,6 +47,12 @@ pub fn builtin_light_and_transparent_skins() -> Vec<SkinSpec> {
             badge: SkinBadge::Transparent,
             default_surface: SurfaceMode::PureTransparent,
             decoration: SkinDecoration::None,
+            shape: SkinShape {
+                radius_card: 10.0,
+                radius_control: 6.0,
+                radius_widget: 14.0,
+                font: SkinFont::Sans,
+            },
             dark: SkinVariant {
                 is_dark: false,
                 bg_base: 0xf6f8fa,
@@ -68,6 +82,12 @@ pub fn builtin_light_and_transparent_skins() -> Vec<SkinSpec> {
             badge: SkinBadge::Dual,
             default_surface: SurfaceMode::Solid,
             decoration: SkinDecoration::None,
+            shape: SkinShape {
+                radius_card: 8.0,
+                radius_control: 6.0,
+                radius_widget: 10.0,
+                font: SkinFont::Serif,
+            },
             dark: SkinVariant {
                 is_dark: true,
                 bg_base: 0x1a1917,
@@ -115,6 +135,12 @@ pub fn builtin_light_and_transparent_skins() -> Vec<SkinSpec> {
             badge: SkinBadge::Dual,
             default_surface: SurfaceMode::Solid,
             decoration: SkinDecoration::CornerFrame,
+            shape: SkinShape {
+                radius_card: 2.0,
+                radius_control: 2.0,
+                radius_widget: 2.0,
+                font: SkinFont::Serif,
+            },
             dark: SkinVariant {
                 is_dark: true,
                 bg_base: 0x211c17,
@@ -162,6 +188,12 @@ pub fn builtin_light_and_transparent_skins() -> Vec<SkinSpec> {
             badge: SkinBadge::Dual,
             default_surface: SurfaceMode::Blurred,
             decoration: SkinDecoration::SakuraPetals,
+            shape: SkinShape {
+                radius_card: 14.0,
+                radius_control: 10.0,
+                radius_widget: 16.0,
+                font: SkinFont::Sans,
+            },
             dark: SkinVariant {
                 is_dark: true,
                 bg_base: 0x1f1419,

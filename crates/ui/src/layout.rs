@@ -36,7 +36,7 @@ pub fn settings_card() -> Div {
         .flex()
         .flex_col()
         .w_full()
-        .rounded(px(10.0))
+        .rounded(px(t.shape.radius_card))
         .bg(t.bg_surface)
         .border_1()
         .border_color(t.border)

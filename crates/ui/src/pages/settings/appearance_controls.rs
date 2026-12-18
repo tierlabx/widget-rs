@@ -54,7 +54,7 @@ pub fn step_pill(
         .id(id)
         .px(px(10.0))
         .py(px(5.0))
-        .rounded(px(6.0))
+        .rounded(px(t.shape.radius_control))
         .text_xs()
         .font_weight(if active {
             FontWeight::SEMIBOLD
@@ -137,7 +137,7 @@ pub fn action_button(id: &'static str, label: &'static str, t: ThemePalette) -> 
         .id(id)
         .px(px(10.0))
         .py(px(6.0))
-        .rounded(px(6.0))
+        .rounded(px(t.shape.radius_control))
         .bg(t.bg_elevated)
         .border_1()
         .border_color(t.border)

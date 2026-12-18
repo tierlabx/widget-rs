@@ -1,5 +1,6 @@
 use gpui::prelude::FluentBuilder;
 use gpui::*;
+use widget_core::theme::{active_theme, contrast_text_on, rgb_u32, with_alpha};
 
 use crate::model::{TodoTag, GANTT_COLORS};
 
@@ -16,14 +17,19 @@ struct TagDragPreview {
 }
 
 impl Render for TagDragPreview {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = active_theme(cx).widget;
         div()
             .flex()
             .items_center()
             .gap(px(4.0))
             .px(px(8.0))
             .py(px(4.0))
-            .bg(rgba(0x0a101ce6))
+            .bg(if t.is_pure_transparent() {
+                rgba(0x0a101ce6)
+            } else {
+                t.bg_base
+            })
             .rounded(px(6.0))
             .border_1()
             .border_color(rgb(self.color_hex))
@@ -39,7 +45,7 @@ impl Render for TagDragPreview {
                 div()
                     .text_size(px(11.0))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(0xf5f8fc))
+                    .text_color(t.text_primary)
                     .child(self.text.clone()),
             )
     }
@@ -52,7 +58,7 @@ pub struct SidebarProps<'a> {
     pub scroll_handle: &'a ScrollHandle,
 }
 
-/// 渲染左侧外置实体索引耳签轨（宽度 58px，激活外凸 6px 晶蓝耳，休眠内缩透出壁纸）
+/// 渲染左侧外置实体索引耳签轨（休眠态跟随内容区主题，激活态跟随分类色/主题强调色）
 pub fn render_sidebar<V: 'static>(
     props: SidebarProps<'_>,
     on_select_tag: impl Fn(&mut V, &mut Window, &mut Context<V>, String) + 'static + Clone,
@@ -64,6 +70,24 @@ pub fn render_sidebar<V: 'static>(
     let tags = props.tags;
     let active_tag_id = props.active_tag_id.to_string();
     let scroll_handle = props.scroll_handle;
+
+    let t = active_theme(cx).widget;
+    let is_pure = t.is_pure_transparent();
+    let inactive_bg = if is_pure { t.bg_elevated } else { t.bg_base };
+    let inactive_hover_bg = t.bg_hover;
+    let inactive_border = if is_pure { t.border_subtle } else { t.border };
+    let inactive_text = if is_pure {
+        t.text_primary
+    } else {
+        t.text_secondary
+    };
+    let hover_text = t.text_primary;
+    let all_active_bg = t.accent;
+    let all_active_hover_bg = with_alpha(t.accent, 0.88);
+    let all_active_text = t.text_on_accent;
+    let all_active_border = with_alpha(t.text_on_accent, 0.30);
+    let drag_accent = t.accent;
+    let drag_soft = t.accent_soft;
 
     div()
         .w(px(58.0))
@@ -77,7 +101,7 @@ pub fn render_sidebar<V: 'static>(
         .pt(px(20.0))
         .pb(px(8.0))
         .overflow_hidden()
-        // 1. "全部" 分类耳签（固定在顶部）
+        // 1. "全部" 分类耳签（固定在顶部，跟随内容区主题色）
         .child({
             let is_active = active_tag_id == "all";
             let on_select = on_select_tag.clone();
@@ -100,32 +124,34 @@ pub fn render_sidebar<V: 'static>(
                     FontWeight::MEDIUM
                 })
                 .text_color(if is_active {
-                    rgb(0xffffff)
+                    all_active_text
                 } else {
-                    rgb(0xdde6f2)
+                    inactive_text
                 })
                 .bg(if is_active {
-                    rgb(0x186ad0)
+                    all_active_bg
                 } else {
-                    rgba(0x070d189e)
+                    inactive_bg
                 })
                 .border_t_1()
                 .border_l_1()
                 .border_b_1()
                 .border_color(if is_active {
-                    rgba(0xa8e8ff72)
+                    all_active_border
                 } else {
-                    rgba(0xa8dcff33)
+                    inactive_border
                 })
                 .hover(move |s| {
                     if is_active {
-                        s.bg(rgb(0x1e74d8))
+                        s.bg(all_active_hover_bg)
                     } else {
-                        s.w(px(55.0)).bg(rgba(0x070d18c4)).text_color(rgb(0xf5f8fc))
+                        s.w(px(55.0))
+                            .bg(inactive_hover_bg)
+                            .text_color(hover_text)
                     }
                 })
-                .drag_over::<DraggedTag>(|s, _, _, _| {
-                    s.border_color(rgb(0x56ccf2)).bg(rgba(0x56ccf238))
+                .drag_over::<DraggedTag>(move |s, _, _, _| {
+                    s.border_color(drag_accent).bg(drag_soft)
                 })
                 .id("todo-tab-all")
                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -133,7 +159,7 @@ pub fn render_sidebar<V: 'static>(
                 }))
                 .child("全部")
         })
-        // 2. 各自定义分类耳签（独立滚动区，支持拖动排序）
+        // 2. 各自定义分类耳签（激活态跟随分类自选色，休眠态跟随内容区主题）
         .child(
             div()
                 .id("todo-tabs-scroll")
@@ -158,6 +184,11 @@ pub fn render_sidebar<V: 'static>(
                     let preview_text = tag.name.clone();
                     let preview_color = tag_color.hex;
 
+                    let tag_bg = rgb_u32(tag_color.hex);
+                    let tag_hover_bg = with_alpha(tag_bg, 0.88);
+                    let tag_text = contrast_text_on(tag_bg);
+                    let tag_border = with_alpha(tag_text, 0.30);
+
                     div()
                         .relative()
                         .w(if is_active { px(58.0) } else { px(52.0) })
@@ -176,34 +207,28 @@ pub fn render_sidebar<V: 'static>(
                         } else {
                             FontWeight::MEDIUM
                         })
-                        .text_color(if is_active {
-                            rgb(0xffffff)
-                        } else {
-                            rgb(0xdde6f2)
-                        })
-                        .bg(if is_active {
-                            rgb(0x186ad0)
-                        } else {
-                            rgba(0x070d189e)
-                        })
+                        .text_color(if is_active { tag_text } else { inactive_text })
+                        .bg(if is_active { tag_bg } else { inactive_bg })
                         .border_t_1()
                         .border_l_1()
                         .border_b_1()
                         .border_color(if is_active {
-                            rgba(0xa8e8ff72)
+                            tag_border
                         } else {
-                            rgba(0xa8dcff33)
+                            inactive_border
                         })
                         .hover(move |s| {
                             if is_active {
-                                s.bg(rgb(0x1e74d8))
+                                s.bg(tag_hover_bg)
                             } else {
-                                s.w(px(55.0)).bg(rgba(0x070d18c4)).text_color(rgb(0xf5f8fc))
+                                s.w(px(55.0))
+                                    .bg(inactive_hover_bg)
+                                    .text_color(hover_text)
                             }
                         })
                         .id(ElementId::Name(format!("todo-tab-{}", tag.id).into()))
-                        .drag_over::<DraggedTag>(|s, _, _, _| {
-                            s.border_color(rgb(0x56ccf2)).bg(rgba(0x56ccf238))
+                        .drag_over::<DraggedTag>(move |s, _, _, _| {
+                            s.border_color(drag_accent).bg(drag_soft)
                         })
                         .on_drop(cx.listener(move |this, drag: &DraggedTag, window, cx| {
                             on_reorder(this, window, cx, drag.from_idx, tag_idx);
@@ -235,7 +260,7 @@ pub fn render_sidebar<V: 'static>(
                                     .w(px(5.0))
                                     .h(px(5.0))
                                     .rounded_full()
-                                    .bg(rgb(tag_color.hex)),
+                                    .bg(tag_bg),
                             )
                         })
                         .child(
@@ -247,7 +272,7 @@ pub fn render_sidebar<V: 'static>(
                         )
                 })),
         )
-        // 3. 底部"+"新建分类耳签按钮
+        // 3. 底部"+"新建分类耳签按钮（跟随内容区主题）
         .child(
             div()
                 .w(px(52.0))
@@ -258,13 +283,17 @@ pub fn render_sidebar<V: 'static>(
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .text_color(rgba(0xe2ecf8cc))
-                .bg(rgba(0x070d187a))
+                .text_color(inactive_text)
+                .bg(inactive_bg)
                 .border_t_1()
                 .border_l_1()
                 .border_b_1()
-                .border_color(rgba(0xa8dcff24))
-                .hover(|s| s.w(px(55.0)).bg(rgba(0x070d18bd)).text_color(rgb(0x8ce0fa)))
+                .border_color(inactive_border)
+                .hover(move |s| {
+                    s.w(px(55.0))
+                        .bg(inactive_hover_bg)
+                        .text_color(drag_accent)
+                })
                 .id("todo-add-tag-btn")
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_add_tag_click(this, window, cx);

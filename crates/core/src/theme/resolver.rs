@@ -1,8 +1,8 @@
 use super::skins_dark::builtin_dark_skins;
 use super::skins_light::builtin_light_and_transparent_skins;
 use super::types::{
-    AccentChoice, ActiveTheme, PluginThemeOverride, SkinDecoration, SkinSpec, SkinVariant,
-    SurfaceMode, ThemeConfig, ThemeMode, ThemePalette, ACCENT_PRESETS,
+    AccentChoice, ActiveTheme, PluginThemeOverride, SkinDecoration, SkinShape, SkinSpec,
+    SkinVariant, SurfaceMode, ThemeConfig, ThemeMode, ThemePalette, ACCENT_PRESETS,
 };
 use gpui::{Rgba, SharedString};
 
@@ -122,6 +122,7 @@ fn build_palette(
     surface_mode: SurfaceMode,
     decoration: SkinDecoration,
     animations_enabled: bool,
+    shape: SkinShape,
     accent: Rgba,
     opacity: f32,
     transparent_scrim: f32,
@@ -189,6 +190,7 @@ fn build_palette(
                 surface_mode,
                 decoration: SkinDecoration::None,
                 animations_enabled,
+                shape,
                 bg_base: scrim_base,
                 bg_sidebar: scrim_base,
                 bg_surface: Rgba {
@@ -228,6 +230,7 @@ fn build_palette(
                 surface_mode,
                 decoration,
                 animations_enabled,
+                shape,
                 bg_base: with_alpha(rgb_u32(variant.bg_base), op),
                 bg_sidebar: with_alpha(rgb_u32(variant.bg_sidebar), (op * 0.85).clamp(0.18, 0.95)),
                 bg_surface: with_alpha(rgb_u32(variant.bg_surface), (op * 0.36).clamp(0.12, 0.48)),
@@ -257,6 +260,7 @@ fn build_palette(
                 surface_mode,
                 decoration,
                 animations_enabled,
+                shape,
                 bg_base: with_alpha(rgb_u32(variant.bg_base), op),
                 bg_sidebar: with_alpha(rgb_u32(variant.bg_sidebar), op),
                 bg_surface: with_alpha(rgb_u32(variant.bg_surface), op),
@@ -306,10 +310,22 @@ pub fn resolve_theme(
     };
     let anim = cfg.animations_enabled && cfg.decorations_enabled;
 
-    // 控制面板保持高可读性，曜石晶莹默认皮肤保留原版 95% 通透曜石黑底
-    let mut panel = build_palette(variant, SurfaceMode::Solid, decoration, anim, accent, 1.0, 0.0);
+    // 控制面板保持高可读性，有氛围装饰的皮肤让侧栏/标题栏微微透出全局氛围光晕
+    let mut panel = build_palette(
+        variant,
+        SurfaceMode::Solid,
+        decoration,
+        anim,
+        spec.shape,
+        accent,
+        1.0,
+        0.0,
+    );
     if spec.id == "abyss_glass" {
         panel.bg_base = with_alpha(rgb_u32(0x050507), 0.95);
+    } else if decoration != SkinDecoration::None {
+        panel.bg_sidebar = with_alpha(panel.bg_sidebar, 0.84);
+        panel.bg_surface = with_alpha(panel.bg_surface, 0.90);
     }
 
     // 桌面小组件完整承载 PureTransparent / Blurred / Solid 与透明度
@@ -324,6 +340,7 @@ pub fn resolve_theme(
         widget_surface,
         decoration,
         anim,
+        spec.shape,
         accent,
         cfg.widget_opacity,
         cfg.transparent_scrim,

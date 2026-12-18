@@ -172,7 +172,7 @@ impl Render for TranslateWidget {
             .size_full()
             .p(px(12.0))
             .gap(px(8.0))
-            .rounded(px(12.0))
+            .rounded(px(t.shape.radius_widget))
             .bg(t.bg_base)
             .when(!is_pure_transparent, |d| d.border_1().border_color(t.border))
             .text_color(t.text_primary)

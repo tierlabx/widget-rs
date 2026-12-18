@@ -1,6 +1,6 @@
-use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_component::{Icon, IconName};
+use widget_core::theme::{rgb_u32, with_alpha};
 
 use crate::model::{StickyNote, STICKY_THEMES};
 
@@ -33,7 +33,7 @@ impl Render for NoteDragPreview {
     }
 }
 
-/// 渲染便签左侧外置实体索引耳签轨（宽度 58px，激活外凸 6px 晶蓝耳，休眠内缩透出壁纸）
+/// 渲染便签左侧外置实体索引耳签轨（各耳签颜色直接跟随对应便签所选内容配色）
 pub fn render_sidebar<V: 'static>(
     notes: &[StickyNote],
     current_idx: usize,
@@ -43,6 +43,17 @@ pub fn render_sidebar<V: 'static>(
     on_reorder: impl Fn(&mut V, &mut Window, &mut Context<V>, usize, usize) + 'static + Clone,
     cx: &mut Context<V>,
 ) -> impl IntoElement {
+    let active_note_theme = notes
+        .get(current_idx)
+        .or_else(|| notes.first())
+        .map(|n| &STICKY_THEMES[n.color_index.min(STICKY_THEMES.len() - 1)])
+        .unwrap_or(&STICKY_THEMES[0]);
+    let add_bg = with_alpha(rgb_u32(active_note_theme.header_hex), 0.78);
+    let add_hover_bg = rgb_u32(active_note_theme.bg_hex);
+    let add_border = with_alpha(rgb_u32(active_note_theme.border_hex), 0.78);
+    let add_text = rgb_u32(active_note_theme.muted_text_hex);
+    let add_hover_text = rgb_u32(active_note_theme.text_hex);
+
     div()
         .w(px(58.0))
         .h_full()
@@ -80,6 +91,30 @@ pub fn render_sidebar<V: 'static>(
                     let on_reorder = on_reorder.clone();
                     let on_select = on_select.clone();
 
+                    let tab_bg = if is_active {
+                        rgb_u32(note_theme.bg_hex)
+                    } else {
+                        with_alpha(rgb_u32(note_theme.header_hex), 0.82)
+                    };
+                    let tab_hover_bg = if is_active {
+                        rgb_u32(note_theme.btn_hover_hex)
+                    } else {
+                        rgb_u32(note_theme.bg_hex)
+                    };
+                    let tab_text = if is_active {
+                        rgb_u32(note_theme.text_hex)
+                    } else {
+                        rgb_u32(note_theme.muted_text_hex)
+                    };
+                    let tab_hover_text = rgb_u32(note_theme.text_hex);
+                    let tab_border = if is_active {
+                        rgb_u32(note_theme.border_hex)
+                    } else {
+                        with_alpha(rgb_u32(note_theme.border_hex), 0.78)
+                    };
+                    let drag_border = rgb_u32(note_theme.text_hex);
+                    let drag_bg = with_alpha(rgb_u32(note_theme.bg_hex), 0.92);
+
                     div()
                         .relative()
                         .w(if is_active { px(58.0) } else { px(52.0) })
@@ -98,34 +133,22 @@ pub fn render_sidebar<V: 'static>(
                         } else {
                             FontWeight::MEDIUM
                         })
-                        .text_color(if is_active {
-                            rgb(0xffffff)
-                        } else {
-                            rgb(0xdde6f2)
-                        })
-                        .bg(if is_active {
-                            rgb(0x186ad0)
-                        } else {
-                            rgba(0x070d189e)
-                        })
+                        .text_color(tab_text)
+                        .bg(tab_bg)
                         .border_t_1()
                         .border_l_1()
                         .border_b_1()
-                        .border_color(if is_active {
-                            rgba(0xa8e8ff72)
-                        } else {
-                            rgba(0xa8dcff33)
-                        })
+                        .border_color(tab_border)
                         .hover(move |s| {
                             if is_active {
-                                s.bg(rgb(0x1e74d8))
+                                s.bg(tab_hover_bg)
                             } else {
-                                s.w(px(55.0)).bg(rgba(0x070d18c4)).text_color(rgb(0xf5f8fc))
+                                s.w(px(55.0)).bg(tab_hover_bg).text_color(tab_hover_text)
                             }
                         })
                         .id(ElementId::Name(format!("sticky-tab-{idx}").into()))
-                        .drag_over::<DraggedNote>(|s, _, _, _| {
-                            s.border_color(rgb(0x56ccf2)).bg(rgba(0x56ccf238))
+                        .drag_over::<DraggedNote>(move |s, _, _, _| {
+                            s.border_color(drag_border).bg(drag_bg)
                         })
                         .on_drop(cx.listener(move |this, drag: &DraggedNote, window, cx| {
                             on_reorder(this, window, cx, drag.from_idx, idx);
@@ -140,19 +163,6 @@ pub fn render_sidebar<V: 'static>(
                         .on_click(cx.listener(move |this, _, window, cx| {
                             on_select(this, window, cx, idx);
                         }))
-                        // 休眠耳左上角 5px 语义色点（和纸色识别）
-                        .when(!is_active, |d: Stateful<Div>| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .left(px(5.0))
-                                    .top(px(5.0))
-                                    .w(px(5.0))
-                                    .h(px(5.0))
-                                    .rounded_full()
-                                    .bg(rgb(note_theme.bg_hex)),
-                            )
-                        })
                         .child(
                             div()
                                 .overflow_hidden()
@@ -162,7 +172,7 @@ pub fn render_sidebar<V: 'static>(
                         )
                 })),
         )
-        // 底部新建便签耳签按钮（内缩轻透玻璃耳）
+        // 底部新建便签耳签按钮（跟随当前便签内容配色）
         .child({
             let on_new = on_new.clone();
             div()
@@ -174,13 +184,13 @@ pub fn render_sidebar<V: 'static>(
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .text_color(rgba(0xe2ecf8cc))
-                .bg(rgba(0x070d187a))
+                .text_color(add_text)
+                .bg(add_bg)
                 .border_t_1()
                 .border_l_1()
                 .border_b_1()
-                .border_color(rgba(0xa8dcff24))
-                .hover(|s| s.w(px(55.0)).bg(rgba(0x070d18bd)).text_color(rgb(0x8ce0fa)))
+                .border_color(add_border)
+                .hover(move |s| s.w(px(55.0)).bg(add_hover_bg).text_color(add_hover_text))
                 .id("sticky-new-tab")
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_new(this, window, cx);

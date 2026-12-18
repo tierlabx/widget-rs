@@ -55,7 +55,7 @@ impl IntoElement for Card {
             .flex_col()
             .p(px(16.0))
             .gap(px(12.0))
-            .rounded(px(8.0))
+            .rounded(px(t.shape.radius_card))
             .bg(t.bg_surface)
             .border_1()
             .border_color(t.border);

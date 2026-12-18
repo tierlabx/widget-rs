@@ -166,6 +166,7 @@ impl Render for MainWindow {
             .flex()
             .flex_col()
             .size_full()
+            .font_family(panel_theme.font_family())
             .bg(panel_theme.bg_base)
             .border_1()
             .border_color(panel_theme.border)

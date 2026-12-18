@@ -134,6 +134,47 @@ pub enum SkinDecoration {
     Snowfall,
     SakuraPetals,
     NeonPulse,
+    StarryTwilight,
+}
+
+/// 皮肤字体风格（无衬线 / 衬线报刊 / 等宽终端）
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SkinFont {
+    #[default]
+    Sans,
+    Serif,
+    Mono,
+}
+
+impl SkinFont {
+    pub fn family(self) -> &'static str {
+        match self {
+            SkinFont::Sans => "Microsoft YaHei UI",
+            SkinFont::Serif => "Georgia",
+            SkinFont::Mono => "Consolas",
+        }
+    }
+}
+
+/// 皮肤几何与排版气质（控制卡片/控件/桌面小组件圆角与字体风格）
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkinShape {
+    pub radius_card: f32,
+    pub radius_control: f32,
+    pub radius_widget: f32,
+    pub font: SkinFont,
+}
+
+impl Default for SkinShape {
+    fn default() -> Self {
+        Self {
+            radius_card: 10.0,
+            radius_control: 6.0,
+            radius_widget: 14.0,
+            font: SkinFont::Sans,
+        }
+    }
 }
 
 /// 皮肤属性角标
@@ -167,6 +208,7 @@ pub struct ThemePalette {
     pub surface_mode: SurfaceMode,
     pub decoration: SkinDecoration,
     pub animations_enabled: bool,
+    pub shape: SkinShape,
 
     // 表面层
     pub bg_base: Rgba,
@@ -204,6 +246,10 @@ pub struct ThemePalette {
 impl ThemePalette {
     pub fn is_pure_transparent(&self) -> bool {
         self.surface_mode == SurfaceMode::PureTransparent
+    }
+
+    pub fn font_family(&self) -> &'static str {
+        self.shape.font.family()
     }
 }
 
@@ -250,6 +296,7 @@ pub struct SkinSpec {
     pub badge: SkinBadge,
     pub default_surface: SurfaceMode,
     pub decoration: SkinDecoration,
+    pub shape: SkinShape,
     pub dark: SkinVariant,
     pub light: Option<SkinVariant>,
     pub is_custom: bool,

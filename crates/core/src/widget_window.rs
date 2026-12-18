@@ -108,7 +108,11 @@ impl<T: WidgetContent> Render for WidgetWindow<T> {
             None
         };
 
-        let root = div().flex().flex_col().size_full();
+        let root = div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .font_family(widget_theme.font_family());
         let root = if is_edit_mode {
             root.border_1().border_color(widget_theme.edit_border)
         } else {

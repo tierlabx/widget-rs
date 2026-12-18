@@ -93,7 +93,7 @@ impl IntoElement for Button {
             .gap(px(8.0))
             .px(px(16.0))
             .py(px(8.0))
-            .rounded(px(6.0))
+            .rounded(px(t.shape.radius_control))
             .bg(bg_color)
             .text_color(text_color)
             .cursor_pointer()

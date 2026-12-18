@@ -239,7 +239,7 @@ impl Render for FencesWidget {
             .size_full()
             .bg(t.bg_base)
             .text_color(t.text_primary)
-            .rounded(px(16.0))
+            .rounded(px(t.shape.radius_widget))
             .when(!is_pure_transparent, |d| d.border_1().border_color(t.border))
             .overflow_hidden()
             .min_h_0()

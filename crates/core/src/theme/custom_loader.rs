@@ -172,6 +172,7 @@ pub fn load_custom_skins() -> Vec<SkinSpec> {
             badge: SkinBadge::Custom,
             default_surface: parsed.surface_mode.unwrap_or(base_spec.default_surface),
             decoration: parsed.decoration.unwrap_or(base_spec.decoration),
+            shape: base_spec.shape,
             dark: variant,
             light: None,
             is_custom: true,

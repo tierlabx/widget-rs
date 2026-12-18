@@ -129,7 +129,7 @@ pub fn render_catalog_card(
         } else {
             t.border
         })
-        .rounded(px(10.0))
+        .rounded(px(t.shape.radius_card))
         .hover(move |s| s.border_color(hover_border).bg(hover_bg))
         .child(render_card_header(
             &item,
