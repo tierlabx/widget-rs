@@ -49,29 +49,20 @@ impl IntoElement for Card {
 
     fn into_element(self) -> Self::Element {
         let t = widget_core::theme::current_panel_palette();
-        let hover_border = widget_core::theme::with_alpha(t.accent, 0.42);
+        let hover_border = widget_core::theme::with_alpha(t.accent, 0.35);
+        let hover_bg = t.bg_elevated;
+
         let mut container = div()
-            .relative()
             .flex_1()
             .flex()
             .flex_col()
-            .p(px(16.0))
+            .p(px(18.0))
             .gap(px(12.0))
             .rounded(px(t.shape.radius_card))
             .bg(t.bg_surface)
             .border_1()
             .border_color(t.border)
-            .overflow_hidden()
-            .hover(move |s| s.border_color(hover_border))
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(1.0))
-                    .bg(t.border_subtle),
-            );
+            .hover(move |s| s.border_color(hover_border).bg(hover_bg));
 
         if let Some(h) = self.height {
             container = container.h(h);
@@ -89,7 +80,6 @@ impl IntoElement for Card {
         }
 
         if let Some(c) = self.content {
-            // The content area is the key to preventing the overflow bug
             container = container.child(div().flex_1().w_full().overflow_hidden().child(c));
         }
 

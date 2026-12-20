@@ -57,32 +57,22 @@ impl IntoElement for Button {
 
     fn into_element(self) -> Self::Element {
         let t = widget_core::theme::current_panel_palette();
-        let (bg_color, text_color, border_color, hover_bg) = match self.variant {
+        let (bg_color, text_color, border_opt, hover_bg) = match self.variant {
             ButtonVariant::Default => (
                 t.accent,
                 t.text_on_accent,
-                rgba(0x00000000),
-                widget_core::theme::with_alpha(t.accent, 0.85),
+                None,
+                widget_core::theme::with_alpha(t.accent, 0.86),
             ),
-            ButtonVariant::Secondary => (
-                t.bg_elevated,
-                t.text_primary,
-                t.border,
-                t.bg_hover,
-            ),
+            ButtonVariant::Secondary => (t.bg_elevated, t.text_primary, Some(t.border), t.bg_hover),
             ButtonVariant::Destructive => (
                 t.danger,
                 rgb(0xffffff),
-                rgba(0x00000000),
-                widget_core::theme::with_alpha(t.danger, 0.85),
+                None,
+                widget_core::theme::with_alpha(t.danger, 0.86),
             ),
-            ButtonVariant::Outline => (rgba(0x00000000), t.text_primary, t.border, t.bg_hover),
-            ButtonVariant::Ghost => (
-                rgba(0x00000000),
-                t.text_primary,
-                rgba(0x00000000),
-                t.bg_hover,
-            ),
+            ButtonVariant::Outline => (rgba(0x00000000), t.text_primary, Some(t.border), t.bg_hover),
+            ButtonVariant::Ghost => (rgba(0x00000000), t.text_secondary, None, t.bg_hover),
         };
 
         let mut container = div()
@@ -90,17 +80,18 @@ impl IntoElement for Button {
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(8.0))
-            .px(px(16.0))
-            .py(px(8.0))
+            .gap(px(6.0))
+            .px(px(14.0))
+            .py(px(7.0))
             .rounded(px(t.shape.radius_control))
             .bg(bg_color)
             .text_color(text_color)
             .cursor_pointer()
-            .hover(|s| s.bg(hover_bg));
+            .hover(move |s| s.bg(hover_bg))
+            .active(|s| s.opacity(0.84));
 
-        if self.variant == ButtonVariant::Outline {
-            container = container.border_1().border_color(border_color);
+        if let Some(b) = border_opt {
+            container = container.border_1().border_color(b);
         }
 
         if let Some(handler) = self.on_click {
@@ -110,11 +101,9 @@ impl IntoElement for Button {
         }
 
         let mut content = div().flex().items_center().gap(px(6.0));
-
         if let Some(icon) = self.icon {
             content = content.child(Icon::new(icon));
         }
-
         content = content.child(
             div()
                 .text_sm()

@@ -190,6 +190,13 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
             }
         }
 
+        // 8. 注册全局前台切换钩子，并在当前已有外部前台窗口时立即将非置顶小组件沉降到所有普通应用之下
+        super::zorder::ensure_foreground_hook_installed();
+        if !want_topmost {
+            let fg = windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() as isize;
+            super::zorder::sink_non_topmost_widgets_behind(fg);
+        }
+
         desktop_owner
     }
 }

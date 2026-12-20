@@ -5,17 +5,17 @@ pub fn page_header(title: &str, subtitle: &str) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(8.0))
+        .gap(px(4.0))
         .child(
             div()
-                .text_3xl()
-                .font_weight(FontWeight::BOLD)
+                .text_2xl()
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(t.text_primary)
                 .child(title.to_string()),
         )
         .child(
             div()
-                .text_base()
+                .text_sm()
                 .text_color(t.text_secondary)
                 .child(subtitle.to_string()),
         )
@@ -24,8 +24,8 @@ pub fn page_header(title: &str, subtitle: &str) -> impl IntoElement {
 pub fn section_title(title: &str) -> impl IntoElement {
     let t = widget_core::theme::current_panel_palette();
     div()
-        .text_base()
-        .font_weight(FontWeight::SEMIBOLD)
+        .text_sm()
+        .font_weight(FontWeight::MEDIUM)
         .text_color(t.text_secondary)
         .child(title.to_string())
 }
@@ -49,7 +49,8 @@ pub fn settings_row(has_border_bottom: bool) -> Div {
         .justify_between()
         .items_center()
         .w_full()
-        .p(px(20.0));
+        .px(px(20.0))
+        .py(px(16.0));
 
     if has_border_bottom {
         row.border_b_1().border_color(t.border_subtle)

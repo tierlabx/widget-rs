@@ -17,10 +17,10 @@ pub fn render_titlebar(
         .justify_between()
         .items_center()
         .w_full()
-        .h(px(48.0))
+        .h(px(46.0))
         .bg(t.bg_sidebar)
         .border_b_1()
-        .border_color(t.border)
+        .border_color(t.border_subtle)
         .child(
             div()
                 .flex()
@@ -47,9 +47,16 @@ pub fn render_titlebar(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(10.0))
+                        .gap(px(9.0))
                         .ml(px(16.0))
-                        .child(img("logos/icon.png").w(px(24.0)).h(px(24.0))),
+                        .child(img("logos/icon.png").w(px(20.0)).h(px(20.0)))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(t.text_secondary)
+                                .child("Widget-RS"),
+                        ),
                 ),
         )
         .child(

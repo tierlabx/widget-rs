@@ -1,4 +1,5 @@
 use gpui::*;
+use std::time::Duration;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum BadgeVariant {
@@ -41,38 +42,29 @@ impl IntoElement for Badge {
     fn into_element(self) -> Self::Element {
         let t = widget_core::theme::current_panel_palette();
         let (bg_color, text_color, border_color, dot_color) = match self.variant {
-            BadgeVariant::Default => (
-                t.accent_soft,
-                t.accent,
-                rgba(0x00000000),
-                t.accent,
-            ),
+            BadgeVariant::Default => (t.accent_soft, t.accent, rgba(0x00000000), t.accent),
             BadgeVariant::Secondary => (
-                widget_core::theme::with_alpha(t.text_secondary, 0.16),
+                widget_core::theme::with_alpha(t.text_secondary, 0.12),
                 t.text_secondary,
                 rgba(0x00000000),
                 t.text_secondary,
             ),
             BadgeVariant::Destructive => (
-                widget_core::theme::with_alpha(t.danger, 0.18),
+                widget_core::theme::with_alpha(t.danger, 0.14),
                 t.danger,
                 rgba(0x00000000),
                 t.danger,
             ),
-            BadgeVariant::Outline => (
-                rgba(0x00000000),
-                t.text_primary,
-                t.border,
-                t.text_primary,
-            ),
+            BadgeVariant::Outline => (rgba(0x00000000), t.text_primary, t.border, t.text_primary),
         };
 
+        // 胶囊徽章保持标准全圆角（符合连续圆角规范：胶囊不套 squircle 避免捏扁感）
         let mut container = div()
             .flex()
             .items_center()
             .gap(px(6.0))
-            .px(px(10.0))
-            .py(px(4.0))
+            .px(px(9.0))
+            .py(px(3.0))
             .rounded_full()
             .bg(bg_color);
 
@@ -81,7 +73,20 @@ impl IntoElement for Badge {
         }
 
         if self.show_dot {
-            container = container.child(div().w(px(6.0)).h(px(6.0)).rounded_full().bg(dot_color));
+            let dot = div().w(px(6.0)).h(px(6.0)).rounded_full().bg(dot_color);
+            if self.variant == BadgeVariant::Default && t.animations_enabled {
+                let anim_id = ElementId::Name(format!("badge-dot-{}", self.label).into());
+                container = container.child(dot.with_animation(
+                    anim_id,
+                    Animation::new(Duration::from_millis(2400)).repeat(),
+                    |el, delta| {
+                        let pulse = 0.48 + 0.52 * (delta * std::f32::consts::TAU).sin().abs();
+                        el.opacity(pulse)
+                    },
+                ));
+            } else {
+                container = container.child(dot);
+            }
         }
 
         container

@@ -41,9 +41,71 @@ pub fn render_dashboard_content(
     let total_mem = get_private_memory_usage();
     let mem_str = format!("{:.1} MB", total_mem as f64 / 1024.0 / 1024.0);
     let t = widget_core::theme::active_theme(cx).panel;
-    let accent_hover_bg = widget_core::theme::with_alpha(t.accent, 0.22);
-    let accent_card_bg = widget_core::theme::with_alpha(t.accent, 0.08);
-    let accent_card_border = widget_core::theme::with_alpha(t.accent, 0.25);
+    let btn_bg = if is_edit_mode { t.accent } else { t.accent_soft };
+    let btn_fg = if is_edit_mode {
+        t.text_on_accent
+    } else {
+        t.accent
+    };
+    let btn_hover = if is_edit_mode {
+        widget_core::theme::with_alpha(t.accent, 0.86)
+    } else {
+        widget_core::theme::with_alpha(t.accent, 0.22)
+    };
+
+    let edit_btn = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(7.0))
+        .px(px(16.0))
+        .py(px(9.0))
+        .rounded(px(t.shape.radius_control))
+        .bg(btn_bg)
+        .border_1()
+        .border_color(widget_core::theme::with_alpha(t.accent, 0.40))
+        .id("edit-mode-btn")
+        .cursor_pointer()
+        .hover(move |s| s.bg(btn_hover))
+        .active(|s| s.opacity(0.84))
+        .on_click(|_, _, cx| {
+            let mut was_edit_mode = false;
+            let mut is_edit = false;
+            cx.update_global::<widget_core::UIState, _>(|s, _| {
+                was_edit_mode = s.is_edit_mode;
+                s.is_edit_mode = !s.is_edit_mode;
+                is_edit = s.is_edit_mode;
+            });
+            widget_core::NATIVE_EDIT_MODE.store(is_edit, std::sync::atomic::Ordering::SeqCst);
+
+            if was_edit_mode {
+                if let Some(cb) = cx.try_global::<widget_core::SaveBoundsCallback>() {
+                    let cb = cb.0.clone();
+                    cb(cx);
+                }
+            }
+            cx.refresh_windows();
+        })
+        .child(
+            div()
+                .text_color(btn_fg)
+                .child(gpui_component::Icon::new(if is_edit_mode {
+                    gpui_component::IconName::Check
+                } else {
+                    gpui_component::IconName::Plus
+                })),
+        )
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(btn_fg)
+                .child(if is_edit_mode {
+                    "完成排版"
+                } else {
+                    "添加 / 排版"
+                }),
+        );
 
     vec![
         div()
@@ -52,64 +114,7 @@ pub fn render_dashboard_content(
             .items_center()
             .w_full()
             .child(page_header("控制面板", "管理您的桌面小部件"))
-            .child(
-                div().flex().gap(px(16.0)).items_center().child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .gap(px(8.0))
-                        .px(px(18.0))
-                        .py(px(10.0))
-                        .rounded(px(t.shape.radius_control))
-                        .bg(t.accent_soft)
-                        .border_1()
-                        .border_color(t.accent)
-                        .id("edit-mode-btn")
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(accent_hover_bg))
-                        .on_click(|_, _, cx| {
-                            let mut was_edit_mode = false;
-                            let mut is_edit = false;
-                            cx.update_global::<widget_core::UIState, _>(|s, _| {
-                                was_edit_mode = s.is_edit_mode;
-                                s.is_edit_mode = !s.is_edit_mode;
-                                is_edit = s.is_edit_mode;
-                            });
-                            widget_core::NATIVE_EDIT_MODE
-                                .store(is_edit, std::sync::atomic::Ordering::SeqCst);
-
-                            if was_edit_mode {
-                                if let Some(cb) = cx.try_global::<widget_core::SaveBoundsCallback>()
-                                {
-                                    let cb = cb.0.clone();
-                                    cb(cx);
-                                }
-                            }
-                            cx.refresh_windows();
-                        })
-                        .child(
-                            div()
-                                .text_color(t.accent)
-                                .child(gpui_component::Icon::new(if is_edit_mode {
-                                    gpui_component::IconName::Check
-                                } else {
-                                    gpui_component::IconName::Plus
-                                })),
-                        )
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(t.accent)
-                                .child(if is_edit_mode {
-                                    "完成排版"
-                                } else {
-                                    "添加 / 排版"
-                                }),
-                        ),
-                ),
-            )
+            .child(edit_btn)
             .into_any_element(),
         div()
             .flex()
@@ -121,8 +126,8 @@ pub fn render_dashboard_content(
                 running_widgets.to_string(),
                 "运行中",
                 t.accent,
-                accent_card_bg,
-                accent_card_border,
+                t.bg_surface,
+                t.border,
             ))
             .child(render_stat_card(
                 1,
@@ -148,15 +153,15 @@ pub fn render_dashboard_content(
                 mem_str,
                 "主进程物理内存",
                 t.accent,
-                accent_card_bg,
-                accent_card_border,
+                t.bg_surface,
+                t.border,
             ))
             .into_any_element(),
         div()
             .flex()
             .flex_col()
             .w_full()
-            .gap(px(16.0))
+            .gap(px(14.0))
             .child(
                 div()
                     .flex()
@@ -165,16 +170,16 @@ pub fn render_dashboard_content(
                     .w_full()
                     .child(
                         div()
-                            .text_lg()
+                            .text_base()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(t.text_primary)
                             .child("已安装的小部件"),
                     )
                     .child(
                         div()
-                            .text_sm()
+                            .text_xs()
                             .text_color(t.text_secondary)
-                            .child(format!("{} 个小部件", total_widgets)),
+                            .child(format!("{} / {} 运行中", running_widgets, total_widgets)),
                     ),
             )
             .child(div().flex().w_full().gap(px(16.0)).flex_wrap().children(
