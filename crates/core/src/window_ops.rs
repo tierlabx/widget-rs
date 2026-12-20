@@ -199,10 +199,29 @@ pub fn set_window_always_on_top(hwnd: isize, always_on_top: bool) {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
 
-            // 2. 重新挂载到桌面宿主窗口（恢复 Win+D 桌面常驻能力）
+            // 2. 重新挂载到桌面宿主窗口（恢复 Win+D 桌面常驻能力）并下沉到普通应用之后
             let desktop_owner = find_desktop_owner_hwnd();
             if desktop_owner != 0 {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindow, GW_HWNDPREV};
                 SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_owner);
+                let above_desktop = GetWindow(
+                    desktop_owner as windows_sys::Win32::Foundation::HWND,
+                    GW_HWNDPREV,
+                );
+                let insert_after = if !above_desktop.is_null() && above_desktop != hwnd {
+                    above_desktop
+                } else {
+                    HWND_NOTOPMOST
+                };
+                SetWindowPos(
+                    hwnd,
+                    insert_after,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
             }
         }
 

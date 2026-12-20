@@ -46,42 +46,76 @@ pub fn compute_capture_rect(
     }
 }
 
-/// 2x 双线性放大 + 轻度对比度增强，显著提升小字、游戏字幕与深色 UI 的 WinRT OCR 识别率
+/// 灰度去彩边 + 深色模式自动反色 + 3x 放大与轻度锐化，消除 ClearType 彩边导致的 `ll->tt` / `_` 误识
 pub fn preprocess_for_ocr(region: &CapturedRegion) -> PreprocessedImage {
     let src_w = region.width.max(1) as usize;
     let src_h = region.height.max(1) as usize;
-    let dst_w = src_w * 2;
-    let dst_h = src_h * 2;
-    let mut out = vec![255u8; dst_w * dst_h * 4];
+
+    // 1. 转灰度亮度消除 ClearType RGB 子像素彩边，并检测深色背景自动反色为“白底黑字”
+    let mut luma = vec![0.0f32; src_w * src_h];
+    let mut sum_luma = 0.0f64;
+    for i in 0..(src_w * src_h) {
+        let idx = i * 4;
+        let b = region.bgra[idx] as f32;
+        let g = region.bgra[idx + 1] as f32;
+        let r = region.bgra[idx + 2] as f32;
+        let y = 0.299 * r + 0.587 * g + 0.114 * b;
+        luma[i] = y;
+        sum_luma += y as f64;
+    }
+    let avg_luma = (sum_luma / (src_w * src_h) as f64) as f32;
+    if avg_luma < 115.0 {
+        for v in &mut luma {
+            *v = 255.0 - *v;
+        }
+    }
+
+    // 2. 小字区域使用 3x 放大，大区域使用 2x，保留细笔画（l/i/t/1/_）几何间距
+    let scale_i: usize = if src_w <= 640 && src_h <= 420 { 3 } else { 2 };
+    let scale_f = scale_i as f32;
+    let inv_scale = 1.0 / scale_f;
+    let dst_w = src_w * scale_i;
+    let dst_h = src_h * scale_i;
+    let mut upscaled = vec![255.0f32; dst_w * dst_h];
 
     for dy in 0..dst_h {
-        let sy_f = (dy as f32 + 0.5) * 0.5 - 0.5;
+        let sy_f = (dy as f32 + 0.5) * inv_scale - 0.5;
         let y0 = sy_f.floor().clamp(0.0, (src_h - 1) as f32) as usize;
         let y1 = (y0 + 1).min(src_h - 1);
         let fy = (sy_f - y0 as f32).clamp(0.0, 1.0);
 
         for dx in 0..dst_w {
-            let sx_f = (dx as f32 + 0.5) * 0.5 - 0.5;
+            let sx_f = (dx as f32 + 0.5) * inv_scale - 0.5;
             let x0 = sx_f.floor().clamp(0.0, (src_w - 1) as f32) as usize;
             let x1 = (x0 + 1).min(src_w - 1);
             let fx = (sx_f - x0 as f32).clamp(0.0, 1.0);
 
-            let i00 = (y0 * src_w + x0) * 4;
-            let i10 = (y0 * src_w + x1) * 4;
-            let i01 = (y1 * src_w + x0) * 4;
-            let i11 = (y1 * src_w + x1) * 4;
-            let di = (dy * dst_w + dx) * 4;
+            let top = luma[y0 * src_w + x0] * (1.0 - fx) + luma[y0 * src_w + x1] * fx;
+            let bot = luma[y1 * src_w + x0] * (1.0 - fx) + luma[y1 * src_w + x1] * fx;
+            upscaled[dy * dst_w + dx] = top * (1.0 - fy) + bot * fy;
+        }
+    }
 
-            for c in 0..3 {
-                let top =
-                    region.bgra[i00 + c] as f32 * (1.0 - fx) + region.bgra[i10 + c] as f32 * fx;
-                let bot =
-                    region.bgra[i01 + c] as f32 * (1.0 - fx) + region.bgra[i11 + c] as f32 * fx;
-                let val = top * (1.0 - fy) + bot * fy;
-                // 轻度对比度拉伸 (factor = 1.15)，增强深色背景文字边缘清晰度
-                let boosted = ((val - 128.0) * 1.15 + 128.0).clamp(0.0, 255.0);
-                out[di + c] = boosted.round() as u8;
-            }
+    // 3. 轻度 3x3 Unsharp 锐化 + 对比度增强，避免双线性插值把相邻竖画糊成一团
+    let mut out = vec![255u8; dst_w * dst_h * 4];
+    for y in 0..dst_h {
+        let ym = y.saturating_sub(1);
+        let yp = (y + 1).min(dst_h - 1);
+        for x in 0..dst_w {
+            let xm = x.saturating_sub(1);
+            let xp = (x + 1).min(dst_w - 1);
+            let center = upscaled[y * dst_w + x];
+            let avg_nb = (upscaled[ym * dst_w + x]
+                + upscaled[yp * dst_w + x]
+                + upscaled[y * dst_w + xm]
+                + upscaled[y * dst_w + xp])
+                * 0.25;
+            let sharpened = center + (center - avg_nb) * 0.45;
+            let boosted = ((sharpened - 128.0) * 1.25 + 128.0).clamp(0.0, 255.0).round() as u8;
+            let di = (y * dst_w + x) * 4;
+            out[di] = boosted;
+            out[di + 1] = boosted;
+            out[di + 2] = boosted;
             out[di + 3] = 255;
         }
     }
@@ -90,7 +124,7 @@ pub fn preprocess_for_ocr(region: &CapturedRegion) -> PreprocessedImage {
         width: dst_w as i32,
         height: dst_h as i32,
         bgra: out,
-        upscale_factor: 2.0,
+        upscale_factor: scale_f,
     }
 }
 

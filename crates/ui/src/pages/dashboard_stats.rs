@@ -1,4 +1,5 @@
 use gpui::*;
+use std::time::Duration;
 
 /// 获取主进程私有物理内存占用（bytes）
 pub fn get_private_memory_usage() -> usize {
@@ -44,8 +45,9 @@ pub fn get_private_memory_usage() -> usize {
         .unwrap_or(0)
 }
 
-/// 渲染控制面板顶部单个指标统计卡片
+/// 渲染控制面板顶部单个指标统计卡片（含微弱高光线、图标徽章与错峰入场动画）
 pub fn render_stat_card(
+    index: usize,
     icon: gpui_component::IconName,
     num: impl Into<SharedString>,
     label: &'static str,
@@ -53,18 +55,49 @@ pub fn render_stat_card(
     bg: Rgba,
     border: Rgba,
 ) -> impl IntoElement {
-    div()
+    let t = widget_core::theme::current_panel_palette();
+    let icon_bg = widget_core::theme::with_alpha(ic, 0.14);
+    let icon_border = widget_core::theme::with_alpha(ic, 0.28);
+    let hover_border = widget_core::theme::with_alpha(ic, 0.48);
+
+    let card = div()
+        .relative()
         .flex_1()
         .flex()
         .items_center()
-        .gap(px(10.0))
+        .gap(px(12.0))
         .px(px(16.0))
-        .py(px(12.0))
+        .py(px(14.0))
         .bg(bg)
         .border_1()
         .border_color(border)
-        .rounded(px(8.0))
-        .child(div().text_color(ic).child(gpui_component::Icon::new(icon)))
+        .rounded(px(t.shape.radius_card))
+        .overflow_hidden()
+        .hover(move |s| s.border_color(hover_border))
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(1.0))
+                .bg(widget_core::theme::with_alpha(ic, 0.35)),
+        )
+        .child(
+            div()
+                .w(px(36.0))
+                .h(px(36.0))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(t.shape.radius_control))
+                .bg(icon_bg)
+                .border_1()
+                .border_color(icon_border)
+                .text_color(ic)
+                .child(gpui_component::Icon::new(icon)),
+        )
         .child(
             div()
                 .flex()
@@ -74,15 +107,30 @@ pub fn render_stat_card(
                     div()
                         .text_xl()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(widget_core::theme::current_panel_palette().text_primary)
+                        .text_color(t.text_primary)
                         .child(num.into()),
                 )
                 .child(
                     div()
                         .text_xs()
                         .font_weight(FontWeight::MEDIUM)
-                        .text_color(ic)
+                        .text_color(t.text_secondary)
                         .child(label),
                 ),
+        );
+
+    if t.animations_enabled {
+        let dur_ms = 180 + (index as u64) * 55;
+        card.with_animation(
+            ElementId::Name(format!("dash-stat-{}", index).into()),
+            Animation::new(Duration::from_millis(dur_ms)).with_easing(gpui::ease_out_quint()),
+            |el, delta| {
+                let p = delta.clamp(0.0, 1.0);
+                el.opacity(p).mt(px((1.0 - p) * 8.0))
+            },
         )
+        .into_any_element()
+    } else {
+        card.into_any_element()
+    }
 }

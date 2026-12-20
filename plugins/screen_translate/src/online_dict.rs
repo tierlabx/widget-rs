@@ -81,24 +81,66 @@ pub fn lookup_online(word: &str) -> anyhow::Result<DictEntry> {
 
     let cjk_count = trimmed.chars().filter(|&c| is_cjk_char(c)).count();
     let total_chars = trimmed.chars().count().max(1);
-    let target_lang = if cjk_count * 2 >= total_chars {
-        "en"
-    } else {
-        "zh-CN"
-    };
+    let is_cjk_query = cjk_count * 2 >= total_chars;
+    let target_lang = if is_cjk_query { "en" } else { "zh-CN" };
 
-    let url = format!(
+    // 1. 优先请求 Google GTX（已通过 WinHTTP AUTOMATIC_PROXY 自动继承系统代理）
+    let gtx_url = format!(
         "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl={target_lang}&dt=t&dt=bd&dt=rm&q={}",
         url_encode(trimmed)
     );
-    let raw = http_get_text(
-        &url,
+    let gtx_err = match http_get_text(
+        &gtx_url,
         &[("User-Agent", "Mozilla/5.0")],
-        HttpTimeouts::from_secs(4, 8),
-    )?;
-    let entry = parse_google_gtx_response(trimmed, &raw)?;
-    save_cache(trimmed, &entry);
-    Ok(entry)
+        HttpTimeouts::from_secs(3, 6),
+    )
+    .and_then(|raw| parse_google_gtx_response(trimmed, &raw))
+    {
+        Ok(entry) => {
+            save_cache(trimmed, &entry);
+            return Ok(entry);
+        }
+        Err(e) => e.to_string(),
+    };
+
+    // 2. 自动回退到国内/全球均可直连的 MyMemory 免费翻译接口，避免断连 12029
+    let langpair = if is_cjk_query { "zh-CN|en" } else { "en|zh-CN" };
+    let mm_url = format!(
+        "https://api.mymemory.translated.net/get?q={}&langpair={}",
+        url_encode(trimmed),
+        url_encode(langpair)
+    );
+    match http_get_text(
+        &mm_url,
+        &[("User-Agent", "Mozilla/5.0")],
+        HttpTimeouts::from_secs(4, 7),
+    )
+    .and_then(|raw| parse_mymemory_response(trimmed, &raw))
+    {
+        Ok(entry) => {
+            save_cache(trimmed, &entry);
+            Ok(entry)
+        }
+        Err(mm_err) => {
+            anyhow::bail!("在线查词失败（主源: {gtx_err}；备用源: {mm_err}）");
+        }
+    }
+}
+
+fn parse_mymemory_response(word: &str, raw: &str) -> anyhow::Result<DictEntry> {
+    let val: Value = serde_json::from_str(raw)?;
+    let text = val
+        .pointer("/responseData/translatedText")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("备用翻译源未返回译文"))?;
+    Ok(DictEntry {
+        word: word.to_string(),
+        phonetic: None,
+        translation: text.to_string(),
+        definition: None,
+    })
 }
 
 fn parse_google_gtx_response(word: &str, raw: &str) -> anyhow::Result<DictEntry> {

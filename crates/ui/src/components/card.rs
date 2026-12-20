@@ -49,7 +49,9 @@ impl IntoElement for Card {
 
     fn into_element(self) -> Self::Element {
         let t = widget_core::theme::current_panel_palette();
+        let hover_border = widget_core::theme::with_alpha(t.accent, 0.42);
         let mut container = div()
+            .relative()
             .flex_1()
             .flex()
             .flex_col()
@@ -58,7 +60,18 @@ impl IntoElement for Card {
             .rounded(px(t.shape.radius_card))
             .bg(t.bg_surface)
             .border_1()
-            .border_color(t.border);
+            .border_color(t.border)
+            .overflow_hidden()
+            .hover(move |s| s.border_color(hover_border))
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.0))
+                    .bg(t.border_subtle),
+            );
 
         if let Some(h) = self.height {
             container = container.h(h);

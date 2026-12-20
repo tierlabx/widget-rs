@@ -115,22 +115,54 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
         // 核心机制：小组件作为桌面部件，必须作为桌面宿主窗口的 Owned 窗口存在。
         // 当用户按下 Win+D（显示桌面 / ToggleDesktop）时，系统会最小化所有普通应用程序并抬升桌面。
         // 通过 GWLP_HWNDPARENT 将小部件绑定到桌面宿主后，小部件会随桌面一同保留在屏幕上，
-        // 绝不会随普通软件被最小化隐藏。任何后续重构严禁移除此逻辑！
+        // 绝不会随普通软件被最小化隐藏。
+        // 同时必须先剥离 GPUI PopUp 默认携带的 TOPMOST 状态并将非置顶窗口下沉到普通软件之后、
+        // 桌面之上（严禁使用 HWND_BOTTOM），避免启动新软件或 Win+D 切换后盖在其他软件最上层。
         // ─────────────────────────────────────────────────────────────────────────────
+        let want_topmost = config
+            .and_then(|cfg| cfg.plugins.get(id))
+            .is_some_and(|p| p.always_on_top);
         let desktop_owner = widget_core::find_desktop_owner_hwnd();
-        if desktop_owner != 0 {
-            use windows_sys::Win32::UI::WindowsAndMessaging::GWLP_HWNDPARENT;
-            SetWindowLongPtrW(hwnd_ptr, GWLP_HWNDPARENT, desktop_owner);
-            // 挂载桌面宿主后必须刷新帧，让 DWM 在多屏场景下重新评估窗口坐标系
+
+        if !want_topmost {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                GetWindow, GW_HWNDPREV, HWND_NOTOPMOST, SWP_NOACTIVATE,
+            };
+            widget_core::ALLOW_EXPLICIT_ZORDER.store(true, std::sync::atomic::Ordering::SeqCst);
+            // 先显式撤除 GPUI WindowKind::PopUp 可能自带的 WS_EX_TOPMOST
             SetWindowPos(
                 hwnd_ptr,
-                std::ptr::null_mut(),
+                HWND_NOTOPMOST,
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
+            if desktop_owner != 0 {
+                use windows_sys::Win32::UI::WindowsAndMessaging::GWLP_HWNDPARENT;
+                SetWindowLongPtrW(hwnd_ptr, GWLP_HWNDPARENT, desktop_owner);
+                // 放在桌面宿主前一个普通窗口之后（紧贴桌面之上、所有应用之下），绝不使用 HWND_BOTTOM
+                let above_desktop = GetWindow(
+                    desktop_owner as windows_sys::Win32::Foundation::HWND,
+                    GW_HWNDPREV,
+                );
+                let insert_after = if !above_desktop.is_null() && above_desktop != hwnd_ptr {
+                    above_desktop
+                } else {
+                    HWND_NOTOPMOST
+                };
+                SetWindowPos(
+                    hwnd_ptr,
+                    insert_after,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                );
+            }
+            widget_core::ALLOW_EXPLICIT_ZORDER.store(false, std::sync::atomic::Ordering::SeqCst);
         }
 
         // 6. 注入自定义窗口过程（禁止重复子类化同一 HWND，防止 CallWindowProcW 自递归栈溢出）

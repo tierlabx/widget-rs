@@ -59,9 +59,9 @@ pub fn render_dashboard_content(
                         .items_center()
                         .justify_center()
                         .gap(px(8.0))
-                        .px(px(20.0))
-                        .py(px(12.0))
-                        .rounded(px(8.0))
+                        .px(px(18.0))
+                        .py(px(10.0))
+                        .rounded(px(t.shape.radius_control))
                         .bg(t.accent_soft)
                         .border_1()
                         .border_color(t.accent)
@@ -90,9 +90,12 @@ pub fn render_dashboard_content(
                         })
                         .child(
                             div()
-                                .text_base()
                                 .text_color(t.accent)
-                                .child(if is_edit_mode { "✓" } else { "+" }),
+                                .child(gpui_component::Icon::new(if is_edit_mode {
+                                    gpui_component::IconName::Check
+                                } else {
+                                    gpui_component::IconName::Plus
+                                })),
                         )
                         .child(
                             div()
@@ -113,6 +116,7 @@ pub fn render_dashboard_content(
             .w_full()
             .gap(px(12.0))
             .child(render_stat_card(
+                0,
                 gpui_component::IconName::Star,
                 running_widgets.to_string(),
                 "运行中",
@@ -121,6 +125,7 @@ pub fn render_dashboard_content(
                 accent_card_border,
             ))
             .child(render_stat_card(
+                1,
                 gpui_component::IconName::CircleX,
                 stopped_widgets.to_string(),
                 "已停止",
@@ -129,6 +134,7 @@ pub fn render_dashboard_content(
                 t.border,
             ))
             .child(render_stat_card(
+                2,
                 gpui_component::IconName::GalleryVerticalEnd,
                 total_widgets.to_string(),
                 "小部件总数",
@@ -137,6 +143,7 @@ pub fn render_dashboard_content(
                 t.border,
             ))
             .child(render_stat_card(
+                3,
                 gpui_component::IconName::LayoutDashboard,
                 mem_str,
                 "主进程物理内存",

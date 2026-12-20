@@ -94,6 +94,13 @@ pub fn clean_word(raw: &str) -> String {
                     | '）'
                     | '【'
                     | '】'
+                    | '`'
+                    | '/'
+                    | '\\'
+                    | '|'
+                    | '_'
+                    | '-'
+                    | '—'
             )
     };
     raw.trim_matches(is_trim).to_string()

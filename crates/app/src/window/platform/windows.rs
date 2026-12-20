@@ -215,6 +215,43 @@ pub unsafe extern "system" fn plugin_wnd_proc(
         }
     }
 
+    if msg == windows_sys::Win32::UI::WindowsAndMessaging::WM_ACTIVATE
+        && (wparam & 0xFFFF) == windows_sys::Win32::UI::WindowsAndMessaging::WA_INACTIVE as usize
+    {
+        // 非置顶小组件失焦且新激活窗口是外部普通软件时，主动让出 Z 序到该软件之后，避免残留盖住应用
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindowLongW, IsWindow, SetWindowPos, GWL_EXSTYLE, SWP_NOACTIVATE, SWP_NOMOVE,
+            SWP_NOSIZE, WS_EX_TOPMOST,
+        };
+        let is_topmost = (GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST as i32) != 0;
+        let new_active = lparam;
+        let is_sibling = new_active != 0
+            && WND_PROCS
+                .get()
+                .and_then(|p| p.read().ok())
+                .is_some_and(|g| g.contains_key(&new_active));
+        let desktop_owner = widget_core::find_desktop_owner_hwnd();
+        if !is_topmost
+            && new_active != 0
+            && new_active != hwnd_val
+            && new_active != desktop_owner
+            && !is_sibling
+            && IsWindow(new_active as windows_sys::Win32::Foundation::HWND) != 0
+        {
+            widget_core::ALLOW_EXPLICIT_ZORDER.store(true, std::sync::atomic::Ordering::SeqCst);
+            SetWindowPos(
+                hwnd,
+                new_active as windows_sys::Win32::Foundation::HWND,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            widget_core::ALLOW_EXPLICIT_ZORDER.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
     if msg == windows_sys::Win32::UI::WindowsAndMessaging::WM_ERASEBKGND {
         return 1; // 拦截默认背景擦除，彻底杜绝 Windows 默认白色画刷填充
     }

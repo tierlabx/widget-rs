@@ -177,9 +177,10 @@ mod windows_impl {
     use windows_sys::Win32::Networking::WinHttp::{
         WinHttpAddRequestHeaders, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen,
         WinHttpOpenRequest, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
-        WinHttpSendRequest, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-        WINHTTP_ADDREQ_FLAG_ADD, WINHTTP_ADDREQ_FLAG_REPLACE, WINHTTP_FLAG_SECURE,
-        WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+        WinHttpSendRequest, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_ADDREQ_FLAG_ADD, WINHTTP_ADDREQ_FLAG_REPLACE,
+        WINHTTP_FLAG_SECURE, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER,
+        WINHTTP_QUERY_STATUS_CODE,
     };
 
     struct WinHttpHandle(*mut c_void);
@@ -218,14 +219,26 @@ mod windows_impl {
             .unwrap_or("widget-rs");
         let wide_ua = to_wide(user_agent);
 
+        // 优先使用 AUTOMATIC_PROXY 自动继承 Windows 系统代理 / Clash / PAC，避免 12029 断连
         let session = unsafe {
-            WinHttpOpen(
+            let auto = WinHttpOpen(
                 wide_ua.as_ptr(),
-                WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                 std::ptr::null(),
                 std::ptr::null(),
                 0,
-            )
+            );
+            if auto.is_null() {
+                WinHttpOpen(
+                    wide_ua.as_ptr(),
+                    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    0,
+                )
+            } else {
+                auto
+            }
         };
         if session.is_null() {
             return Err(last_win_err("WinHttpOpen"));

@@ -4,6 +4,7 @@ use crate::types::{ContextExplain, DictEntry, LoadState};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_component::{Icon, IconName};
+use std::time::Duration;
 use widget_core::Rect;
 
 /// 查词浮层的只读渲染快照（Global）
@@ -58,8 +59,12 @@ impl Render for LookupOverlay {
             .cloned()
             .unwrap_or_default();
         if !snap.visible {
-            return div().id("lookup-overlay-empty");
+            return div().id("lookup-overlay-empty").into_any_element();
         }
+
+        let t = widget_core::theme::active_theme(cx).widget;
+        let card_bg = widget_core::theme::with_alpha(t.bg_base, 0.96);
+        let card_radius = t.shape.radius_widget.min(12.0);
 
         if let Some(notice) = snap.status_notice.clone() {
             return div()
@@ -71,23 +76,25 @@ impl Render for LookupOverlay {
                 .px(px(12.0))
                 .py(px(10.0))
                 .gap(px(8.0))
-                .rounded(px(10.0))
-                .bg(rgb(0x161b22))
+                .rounded(px(card_radius))
+                .font_family(t.font_family())
+                .bg(card_bg)
                 .border_1()
-                .border_color(rgb(0x30363d))
-                .text_color(rgb(0xe6edf3))
-                .child(div().text_xs().text_color(rgb(0xc9d1d9)).child(notice))
+                .border_color(t.border)
+                .text_color(t.text_primary)
+                .child(div().text_xs().text_color(t.text_secondary).child(notice))
                 .child(
                     div()
                         .id("overlay-notice-close")
                         .p(px(3.0))
                         .rounded(px(4.0))
                         .cursor_pointer()
-                        .text_color(rgb(0x8b949e))
-                        .hover(|s| s.bg(rgb(0x21262d)))
+                        .text_color(t.text_secondary)
+                        .hover(move |s| s.bg(t.bg_hover))
                         .on_click(|_, _, cx| crate::close_active_overlay(cx))
                         .child(Icon::new(IconName::Close).size(px(12.0))),
-                );
+                )
+                .into_any_element();
         }
 
         let phonetic = match &snap.dict_state {
@@ -110,22 +117,31 @@ impl Render for LookupOverlay {
             "Esc 或点击外部关闭".to_string()
         };
 
-        div()
-            .id("lookup-overlay-card")
+
+        let card = div()
+            .id(SharedString::from(format!("lookup-overlay-card-{}", snap.seq)))
+            .relative()
             .flex()
             .flex_col()
             .size_full()
             .p(px(12.0))
             .gap(px(8.0))
-            .rounded(px(10.0))
-            .bg(rgb(0x161b22))
+            .rounded(px(card_radius))
+            .font_family(t.font_family())
+            .bg(card_bg)
             .border_1()
-            .border_color(if snap.pinned {
-                rgb(0x388bfd)
-            } else {
-                rgb(0x30363d)
-            })
-            .text_color(rgb(0xe6edf3))
+            .border_color(if snap.pinned { t.accent } else { t.border })
+            .text_color(t.text_primary)
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.5))
+                    .bg(widget_core::theme::with_alpha(t.accent, 0.65)),
+            )
             .child(
                 div()
                     .flex()
@@ -321,6 +337,20 @@ impl Render for LookupOverlay {
                                 "复制释义"
                             }),
                     ),
+            );
+
+        if t.animations_enabled {
+            card.with_animation(
+                ElementId::Name(format!("overlay-pop-{}", snap.seq).into()),
+                Animation::new(Duration::from_millis(160)).with_easing(gpui::ease_out_quint()),
+                |el, delta| {
+                    let p = delta.clamp(0.0, 1.0);
+                    el.opacity(p).mt(px((1.0 - p) * 6.0))
+                },
             )
+            .into_any_element()
+        } else {
+            card.into_any_element()
+        }
     }
 }

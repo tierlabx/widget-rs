@@ -149,19 +149,17 @@ fn run_lookup_pipeline(
         (None, Some(e)) => (LoadState::Ready(e), "缓存快译".to_string(), false),
         (None, None) => (LoadState::Loading, "在线快译".to_string(), true),
     };
-    let (dict_summary, phonetic) = match &dict_state {
-        LoadState::Ready(e) => (e.translation.clone(), e.phonetic.clone()),
-        _ => (String::new(), None),
-    };
-    let _ = history::record_lookup(
-        &word,
-        phonetic.as_deref(),
-        &dict_summary,
-        "",
-        &context_line,
-        &source_app,
-    );
-    crate::bump_history_revision(cx);
+    if let LoadState::Ready(e) = &dict_state {
+        let _ = history::record_lookup(
+            &word,
+            e.phonetic.as_deref(),
+            &e.translation,
+            "",
+            &context_line,
+            &source_app,
+        );
+        crate::bump_history_revision(cx);
+    }
 
     let ai_enabled = cfg.ai_enabled;
     crate::open_or_refresh_overlay(
