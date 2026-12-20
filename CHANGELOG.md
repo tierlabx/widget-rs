@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.15.0](https://github.com/tierlabx/widget-rs/releases/tag/v0.15.0) - 2026-12-20
+
+### Added
+
+- 新用户首次启动默认关闭所有小组件仅打开控制面板
+
+### Fixed
+
+- 引入前台切换事件钩子根治非置顶小组件Z序遮挡并修复外观页滚动与主题同步
+- 修复非置顶小组件Z序遮挡与屏幕查词代理/OCR识别问题
+
 ## [0.14.0](https://github.com/tierlabx/widget-rs/releases/tag/v0.14.0) - 2026-12-18
 
 ### Added
