@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## [0.15.1](https://github.com/tierlabx/widget-rs/releases/tag/v0.15.1) - 2026-12-21
+
+### Fixed
+
+- 修复切换外观桌面小组件实时刷新、Z序隐身窗口过滤、OCR测试与多屏DPI拓扑布局
+
 ## [0.15.0](https://github.com/tierlabx/widget-rs/releases/tag/v0.15.0) - 2026-12-20
 
 ### Added
