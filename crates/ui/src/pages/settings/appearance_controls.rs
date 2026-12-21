@@ -4,7 +4,11 @@ use widget_core::theme::{
     ACCENT_PRESETS,
 };
 
-pub fn row_label(title: impl Into<SharedString>, desc: impl Into<SharedString>, t: ThemePalette) -> Div {
+pub fn row_label(
+    title: impl Into<SharedString>,
+    desc: impl Into<SharedString>,
+    t: ThemePalette,
+) -> Div {
     div()
         .flex()
         .flex_col()

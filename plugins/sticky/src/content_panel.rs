@@ -24,28 +24,36 @@ pub(crate) fn render_content_panel(
     let note_count = view.data.notes.len();
     let current_idx = view.data.current_index;
 
-    // 统一 16px 透明光学外壳包裹 10px 微透档案和纸
+    let widget_theme = widget_core::theme::active_theme(cx).widget;
+    let is_pure_transparent =
+        widget_theme.surface_mode == widget_core::theme::SurfaceMode::PureTransparent;
+    let highlight_col = if widget_theme.is_dark {
+        rgba(0xffffff28)
+    } else {
+        rgba(0xffffff66)
+    };
+
+    // 外壳跟随全局主题材质与圆角（纯透明模式下隐藏边框与顶部高光线），内部和纸保留便签多色卡
     div()
         .relative()
         .flex_1()
         .h_full()
         .min_h_0()
-        .bg(rgba(0x070d18a8))
-        .rounded(px(16.0))
-        .border_1()
-        .border_color(rgba(0xa8dcff38))
+        .bg(widget_theme.bg_base)
+        .rounded(px(widget_theme.shape.radius_widget))
+        .when(!is_pure_transparent, |d| {
+            d.border_1().border_color(widget_theme.border).child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(1.0))
+                    .bg(highlight_col),
+            )
+        })
         .p(px(6.0))
         .overflow_hidden()
-        // 顶部 1px 玻璃折射高光线
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(px(1.0))
-                .bg(rgba(0xffffff33)),
-        )
         .child(
             div()
                 .size_full()

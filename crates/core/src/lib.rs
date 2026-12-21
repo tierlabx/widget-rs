@@ -16,9 +16,9 @@ pub use js_plugin::{
 };
 
 pub use monitor::{
-    clamp_to_work_area, enumerate_monitors, find_best_monitor, find_primary_monitor,
-    get_saved_physical_bounds, resolve_plugin_bounds, resolve_plugin_window_bounds, MonitorInfo,
-    Rect, ResolvedPluginBounds,
+    adapt_bounds_for_monitor, clamp_to_work_area, enumerate_monitors, find_best_monitor,
+    find_primary_monitor, get_saved_physical_bounds, monitor_topology_key, resolve_plugin_bounds,
+    resolve_plugin_window_bounds, MonitorInfo, Rect, ResolvedPluginBounds, WidgetBoundsSnapshot,
 };
 
 pub use paths::{
@@ -107,6 +107,9 @@ pub struct AppConfig {
     /// 各插件位置，键为插件 ID，例如 "sticky_widget"
     #[serde(default)]
     pub plugins: HashMap<String, PluginConfig>,
+    /// 按显示器拓扑指纹隔离保存的布局快照（拔插外接显示器/重启时自动切换对应布局，互不覆盖）
+    #[serde(default)]
+    pub monitor_layouts: HashMap<String, HashMap<String, WidgetBoundsSnapshot>>,
     /// 插件自定义数据
     #[serde(default)]
     pub plugin_data: HashMap<String, serde_json::Value>,
@@ -121,6 +124,7 @@ impl Default for AppConfig {
             marketplace_url: String::new(),
             theme: theme::ThemeConfig::default(),
             plugins: HashMap::new(),
+            monitor_layouts: HashMap::new(),
             plugin_data: HashMap::new(),
         }
     }

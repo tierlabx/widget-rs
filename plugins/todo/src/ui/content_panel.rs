@@ -44,7 +44,9 @@ pub fn render_content_panel<V: 'static>(
         .min_h_0()
         .bg(theme.bg_base)
         .rounded(px(theme.shape.radius_widget))
-        .when(!is_pure_transparent, |d| d.border_1().border_color(theme.border))
+        .when(!is_pure_transparent, |d| {
+            d.border_1().border_color(theme.border)
+        })
         .p(px(6.0))
         .overflow_hidden()
         .when(!is_pure_transparent, |d| {

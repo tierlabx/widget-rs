@@ -111,9 +111,9 @@ fn resolve_accent(
             .map(|p| rgb_u32(p.hex))
             .unwrap_or_else(|| rgb_u32(default_hex)),
         Some(AccentChoice::System) => system_accent.unwrap_or_else(|| rgb_u32(default_hex)),
-        Some(AccentChoice::CustomHex(hex)) => {
-            parse_hex_color(hex).map(rgb_u32).unwrap_or_else(|| rgb_u32(default_hex))
-        }
+        Some(AccentChoice::CustomHex(hex)) => parse_hex_color(hex)
+            .map(rgb_u32)
+            .unwrap_or_else(|| rgb_u32(default_hex)),
     }
 }
 
@@ -234,7 +234,10 @@ fn build_palette(
                 bg_base: with_alpha(rgb_u32(variant.bg_base), op),
                 bg_sidebar: with_alpha(rgb_u32(variant.bg_sidebar), (op * 0.85).clamp(0.18, 0.95)),
                 bg_surface: with_alpha(rgb_u32(variant.bg_surface), (op * 0.36).clamp(0.12, 0.48)),
-                bg_elevated: with_alpha(rgb_u32(variant.bg_elevated), (op * 0.55).clamp(0.18, 0.72)),
+                bg_elevated: with_alpha(
+                    rgb_u32(variant.bg_elevated),
+                    (op * 0.55).clamp(0.18, 0.72),
+                ),
                 bg_hover: with_alpha(rgb_u32(variant.bg_hover), (op * 0.68).clamp(0.22, 0.82)),
                 border: with_alpha(rgb_u32(variant.border), 0.78),
                 border_subtle: with_alpha(rgb_u32(variant.border_subtle), 0.65),

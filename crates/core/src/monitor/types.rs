@@ -1,4 +1,11 @@
 use gpui::DisplayId;
+use serde::{Deserialize, Serialize};
+
+use crate::PluginConfig;
+
+fn default_scale() -> f32 {
+    1.0
+}
 
 /// 显示器物理矩形区域 (左, 上, 右, 下)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,4 +70,39 @@ pub struct ResolvedPluginBounds {
     pub width: f32,
     pub height: f32,
     pub display_id: Option<DisplayId>,
+}
+
+/// 单个小组件在特定显示器拓扑下的位置与尺寸快照
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct WidgetBoundsSnapshot {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    #[serde(default = "default_scale")]
+    pub scale: f32,
+    #[serde(default)]
+    pub phys_x: i32,
+    #[serde(default)]
+    pub phys_y: i32,
+    #[serde(default)]
+    pub phys_w: i32,
+    #[serde(default)]
+    pub phys_h: i32,
+}
+
+impl From<&PluginConfig> for WidgetBoundsSnapshot {
+    fn from(p: &PluginConfig) -> Self {
+        Self {
+            x: p.x,
+            y: p.y,
+            width: p.width,
+            height: p.height,
+            scale: p.scale,
+            phys_x: p.phys_x,
+            phys_y: p.phys_y,
+            phys_w: p.phys_w,
+            phys_h: p.phys_h,
+        }
+    }
 }

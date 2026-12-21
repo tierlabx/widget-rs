@@ -36,6 +36,7 @@ pub trait WidgetContent: Render + Sized + 'static {
 pub struct WidgetWindow<T: WidgetContent> {
     content: Entity<T>,
     last_edit_mode: Option<bool>,
+    theme_sub: Option<Subscription>,
 }
 
 impl<T: WidgetContent> WidgetWindow<T> {
@@ -47,12 +48,25 @@ impl<T: WidgetContent> WidgetWindow<T> {
         Self {
             content,
             last_edit_mode: None,
+            theme_sub: None,
         }
     }
 }
 
 impl<T: WidgetContent> Render for WidgetWindow<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 首次渲染时订阅全局 ActiveTheme，主题切换时通过 GPUI 原生 notify 链路同时通知外层容器与插件内容视图，
+        // 确保非激活桌面小组件无需点击即可实时重绘新主题。
+        if self.theme_sub.is_none() {
+            let content = self.content.clone();
+            self.theme_sub = Some(cx.observe_global::<crate::theme::ActiveTheme>(
+                move |_this, cx| {
+                    content.update(cx, |_, cx| cx.notify());
+                    cx.notify();
+                },
+            ));
+        }
+
         let is_edit_mode = cx.try_global::<UIState>().is_some_and(|s| s.is_edit_mode);
 
         // 仅在编辑模式状态发生变化时更新窗口样式（WS_THICKFRAME 切换），避免每帧调用 GetWindowLongW
@@ -145,6 +159,8 @@ pub fn default_widget_window_options(
         window_background: WindowBackgroundAppearance::Transparent,
         kind: WindowKind::PopUp,
         is_resizable: false,
+        // 桌面小组件常驻非激活态，静止时 GPUI 不会重绘；禁用非激活节流确保切主题首帧立即上屏
+        inactive_frame_interval: None,
         display_id: resolved.display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             Point::new(px(resolved.x), px(resolved.y)),
@@ -171,6 +187,8 @@ pub fn default_widget_window_options_themed(
         window_background: WindowBackgroundAppearance::Transparent,
         kind: WindowKind::PopUp,
         is_resizable: false,
+        // 桌面小组件常驻非激活态，静止时 GPUI 不会重绘；禁用非激活节流确保切主题首帧立即上屏
+        inactive_frame_interval: None,
         display_id: resolved.display_id,
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             Point::new(px(resolved.x), px(resolved.y)),

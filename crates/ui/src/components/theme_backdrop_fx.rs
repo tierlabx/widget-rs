@@ -48,7 +48,12 @@ pub fn render_snowfall_backdrop(panel: ThemePalette) -> AnyElement {
                         .flex()
                         .flex_col()
                         .items_center()
-                        .child(div().w(px(1.5)).h(px(drop_h)).bg(with_alpha(pine_col, 0.55)))
+                        .child(
+                            div()
+                                .w(px(1.5))
+                                .h(px(drop_h))
+                                .bg(with_alpha(pine_col, 0.55)),
+                        )
                         .child(div().w(px(bulb_sz)).h(px(bulb_sz)).rounded_full().bg(color));
                     if animated {
                         let phase = (idx as f32) * 0.48;
@@ -58,7 +63,8 @@ pub fn render_snowfall_backdrop(panel: ThemePalette) -> AnyElement {
                                 Animation::new(Duration::from_millis(2400)).repeat(),
                                 move |el, delta| {
                                     let p = 0.50
-                                        + 0.50 * (delta * std::f32::consts::TAU + phase).sin().abs();
+                                        + 0.50
+                                            * (delta * std::f32::consts::TAU + phase).sin().abs();
                                     el.opacity(p)
                                 },
                             )
@@ -243,8 +249,7 @@ pub fn render_starry_twilight_backdrop(panel: ThemePalette) -> AnyElement {
                 ElementId::Name(format!("twilight-star-{}", idx).into()),
                 Animation::new(Duration::from_millis(dur_ms)).repeat(),
                 move |el, delta| {
-                    let twinkle =
-                        0.22 + 0.72 * (delta * std::f32::consts::TAU + phase).sin().abs();
+                    let twinkle = 0.22 + 0.72 * (delta * std::f32::consts::TAU + phase).sin().abs();
                     el.opacity(twinkle)
                 },
             ));

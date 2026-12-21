@@ -54,13 +54,12 @@ pub fn preprocess_for_ocr(region: &CapturedRegion) -> PreprocessedImage {
     // 1. 转灰度亮度消除 ClearType RGB 子像素彩边，并检测深色背景自动反色为“白底黑字”
     let mut luma = vec![0.0f32; src_w * src_h];
     let mut sum_luma = 0.0f64;
-    for i in 0..(src_w * src_h) {
-        let idx = i * 4;
-        let b = region.bgra[idx] as f32;
-        let g = region.bgra[idx + 1] as f32;
-        let r = region.bgra[idx + 2] as f32;
+    for (dst, px) in luma.iter_mut().zip(region.bgra.as_chunks::<4>().0.iter()) {
+        let b = px[0] as f32;
+        let g = px[1] as f32;
+        let r = px[2] as f32;
         let y = 0.299 * r + 0.587 * g + 0.114 * b;
-        luma[i] = y;
+        *dst = y;
         sum_luma += y as f64;
     }
     let avg_luma = (sum_luma / (src_w * src_h) as f64) as f32;
@@ -111,7 +110,9 @@ pub fn preprocess_for_ocr(region: &CapturedRegion) -> PreprocessedImage {
                 + upscaled[y * dst_w + xp])
                 * 0.25;
             let sharpened = center + (center - avg_nb) * 0.45;
-            let boosted = ((sharpened - 128.0) * 1.25 + 128.0).clamp(0.0, 255.0).round() as u8;
+            let boosted = ((sharpened - 128.0) * 1.25 + 128.0)
+                .clamp(0.0, 255.0)
+                .round() as u8;
             let di = (y * dst_w + x) * 4;
             out[di] = boosted;
             out[di + 1] = boosted;
@@ -197,7 +198,7 @@ pub fn capture_around_cursor(
     let mut bgra = bitblt_region(screen_rect.left, screen_rect.top, width, height)?;
 
     // GDI 32 位 DIB 的 Alpha 字节常为 0，强制置为 255 避免 WinRT OCR 将画面视作透明
-    for px in bgra.chunks_exact_mut(4) {
+    for px in bgra.as_chunks_mut::<4>().0 {
         px[3] = 255;
     }
 

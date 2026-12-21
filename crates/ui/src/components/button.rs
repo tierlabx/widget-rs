@@ -71,7 +71,9 @@ impl IntoElement for Button {
                 None,
                 widget_core::theme::with_alpha(t.danger, 0.86),
             ),
-            ButtonVariant::Outline => (rgba(0x00000000), t.text_primary, Some(t.border), t.bg_hover),
+            ButtonVariant::Outline => {
+                (rgba(0x00000000), t.text_primary, Some(t.border), t.bg_hover)
+            }
             ButtonVariant::Ghost => (rgba(0x00000000), t.text_secondary, None, t.bg_hover),
         };
 

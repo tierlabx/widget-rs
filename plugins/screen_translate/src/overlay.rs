@@ -117,9 +117,11 @@ impl Render for LookupOverlay {
             "Esc 或点击外部关闭".to_string()
         };
 
-
         let card = div()
-            .id(SharedString::from(format!("lookup-overlay-card-{}", snap.seq)))
+            .id(SharedString::from(format!(
+                "lookup-overlay-card-{}",
+                snap.seq
+            )))
             .relative()
             .flex()
             .flex_col()

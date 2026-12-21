@@ -78,8 +78,20 @@ pub fn render_appearance_settings(
                 .flex()
                 .items_center()
                 .gap(px(6.0))
-                .child(mode_pill("mode-system", "跟随系统", ThemeMode::System, cfg.mode, t))
-                .child(mode_pill("mode-light", "浅色", ThemeMode::Light, cfg.mode, t))
+                .child(mode_pill(
+                    "mode-system",
+                    "跟随系统",
+                    ThemeMode::System,
+                    cfg.mode,
+                    t,
+                ))
+                .child(mode_pill(
+                    "mode-light",
+                    "浅色",
+                    ThemeMode::Light,
+                    cfg.mode,
+                    t,
+                ))
                 .child(mode_pill("mode-dark", "深色", ThemeMode::Dark, cfg.mode, t)),
         );
 
@@ -98,25 +110,21 @@ pub fn render_appearance_settings(
             "调节常规半透明与实底皮肤的小组件背景浓度",
             t,
         ))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .children([45u32, 66, 80, 92, 100].into_iter().map(|pct| {
-                    let active = (opacity_pct - pct as i32).abs() <= 2;
-                    let val = pct as f32 / 100.0;
-                    step_pill(
-                        SharedString::from(format!("opacity-{}", pct)),
-                        format!("{}%", pct),
-                        active,
-                        t,
-                        move |cx| {
-                            update_and_apply_theme(cx, |c| c.widget_opacity = val);
-                        },
-                    )
-                })),
-        );
+        .child(div().flex().items_center().gap(px(6.0)).children(
+            [45u32, 66, 80, 92, 100].into_iter().map(|pct| {
+                let active = (opacity_pct - pct as i32).abs() <= 2;
+                let val = pct as f32 / 100.0;
+                step_pill(
+                    SharedString::from(format!("opacity-{}", pct)),
+                    format!("{}%", pct),
+                    active,
+                    t,
+                    move |cx| {
+                        update_and_apply_theme(cx, |c| c.widget_opacity = val);
+                    },
+                )
+            }),
+        ));
 
     let blur_row = settings_row(true)
         .child(row_label(
@@ -139,25 +147,21 @@ pub fn render_appearance_settings(
             "复杂高反差壁纸下可垫一层极淡暗纱增强文字清晰度",
             t,
         ))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.0))
-                .children([0u32, 8, 15, 25].into_iter().map(|pct| {
-                    let active = (scrim_pct - pct as i32).abs() <= 2;
-                    let val = pct as f32 / 100.0;
-                    step_pill(
-                        SharedString::from(format!("scrim-{}", pct)),
-                        format!("{}%", pct),
-                        active,
-                        t,
-                        move |cx| {
-                            update_and_apply_theme(cx, |c| c.transparent_scrim = val);
-                        },
-                    )
-                })),
-        );
+        .child(div().flex().items_center().gap(px(6.0)).children(
+            [0u32, 8, 15, 25].into_iter().map(|pct| {
+                let active = (scrim_pct - pct as i32).abs() <= 2;
+                let val = pct as f32 / 100.0;
+                step_pill(
+                    SharedString::from(format!("scrim-{}", pct)),
+                    format!("{}%", pct),
+                    active,
+                    t,
+                    move |cx| {
+                        update_and_apply_theme(cx, |c| c.transparent_scrim = val);
+                    },
+                )
+            }),
+        ));
 
     let deco_row = settings_row(true)
         .child(row_label(
@@ -209,25 +213,21 @@ pub fn render_appearance_settings(
                     "指定本地图片路径作为面板氛围壁纸，并调节叠层浓度",
                     t,
                 ))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(6.0))
-                        .children([15u32, 28, 45, 65].into_iter().map(|pct| {
-                            let active = (wp_opacity_pct - pct as i32).abs() <= 3;
-                            let val = pct as f32 / 100.0;
-                            step_pill(
-                                SharedString::from(format!("wp-opacity-{}", pct)),
-                                format!("{}%", pct),
-                                active,
-                                t,
-                                move |cx| {
-                                    update_and_apply_theme(cx, |c| c.wallpaper_opacity = val);
-                                },
-                            )
-                        })),
-                ),
+                .child(div().flex().items_center().gap(px(6.0)).children(
+                    [15u32, 28, 45, 65].into_iter().map(|pct| {
+                        let active = (wp_opacity_pct - pct as i32).abs() <= 3;
+                        let val = pct as f32 / 100.0;
+                        step_pill(
+                            SharedString::from(format!("wp-opacity-{}", pct)),
+                            format!("{}%", pct),
+                            active,
+                            t,
+                            move |cx| {
+                                update_and_apply_theme(cx, |c| c.wallpaper_opacity = val);
+                            },
+                        )
+                    }),
+                )),
         )
         .child(
             div()
@@ -235,9 +235,11 @@ pub fn render_appearance_settings(
                 .items_center()
                 .gap(px(8.0))
                 .w_full()
-                .children(wallpaper_path_input.as_ref().map(|input| {
-                    div().flex_1().child(Input::new(input)).into_any_element()
-                }))
+                .children(
+                    wallpaper_path_input
+                        .as_ref()
+                        .map(|input| div().flex_1().child(Input::new(input)).into_any_element()),
+                )
                 .child(
                     action_button("apply-wallpaper-btn", "应用壁纸", t).on_click(
                         move |_, _, cx| {
@@ -248,16 +250,14 @@ pub fn render_appearance_settings(
                         },
                     ),
                 )
-                .child(
-                    action_button("clear-wallpaper-btn", "清除", t).on_click(
-                        move |_, window, cx| {
-                            if let Some(ref input) = wp_clear_input {
-                                input.update(cx, |state, cx| state.set_value("", window, cx));
-                            }
-                            update_and_apply_theme(cx, |c| c.wallpaper_path.clear());
-                        },
-                    ),
-                ),
+                .child(action_button("clear-wallpaper-btn", "清除", t).on_click(
+                    move |_, window, cx| {
+                        if let Some(ref input) = wp_clear_input {
+                            input.update(cx, |state, cx| state.set_value("", window, cx));
+                        }
+                        update_and_apply_theme(cx, |c| c.wallpaper_path.clear());
+                    },
+                )),
         );
 
     let current_skin_for_export = skins.iter().find(|s| s.id == cfg.skin_id).cloned();
@@ -281,7 +281,8 @@ pub fn render_appearance_settings(
     });
     let reload_handler = cx.listener(move |this, _: &ClickEvent, _, cx| {
         let count = reload_custom_skins().len();
-        this.theme_export_notice = Some(format!("已扫描本地皮肤目录，共加载 {} 套自定义皮肤", count));
+        this.theme_export_notice =
+            Some(format!("已扫描本地皮肤目录，共加载 {} 套自定义皮肤", count));
         if let Some(app_cfg) = cx.try_global::<widget_core::AppConfig>() {
             let theme_cfg = app_cfg.theme.clone();
             widget_core::theme::apply_theme(cx, &theme_cfg);
@@ -324,15 +325,16 @@ pub fn render_appearance_settings(
                 .gap(px(8.0))
                 .child(action_button("export-skin-btn", "导出模板", t).on_click(export_handler))
                 .child(action_button("reload-skin-btn", "刷新皮肤", t).on_click(reload_handler))
-                .child(action_button("open-themes-dir-btn", "打开目录", t).on_click(
-                    |_, _, cx| {
-                        if let Some(cb) =
-                            cx.try_global::<widget_core::OpenThemesDirCallback>().cloned()
+                .child(
+                    action_button("open-themes-dir-btn", "打开目录", t).on_click(|_, _, cx| {
+                        if let Some(cb) = cx
+                            .try_global::<widget_core::OpenThemesDirCallback>()
+                            .cloned()
                         {
                             (cb.0)(cx);
                         }
-                    },
-                )),
+                    }),
+                ),
         );
 
     vec![

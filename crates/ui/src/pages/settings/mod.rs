@@ -1,6 +1,7 @@
 pub mod about;
 pub mod appearance;
 pub mod appearance_card;
+mod appearance_card_deco;
 pub mod appearance_controls;
 pub mod general;
 pub mod logs;

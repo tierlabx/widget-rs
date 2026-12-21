@@ -1,14 +1,10 @@
 use gpui::App;
 use std::collections::HashMap;
 
-/// 将所有离屏或超出工作区的插件窗口归位到最近的有效显示器工作区内
-///
-/// 在收到 `WM_DISPLAYCHANGE`（显示器接入/拔出/分辨率变更）后调用，
-/// 防止插件永久隐藏在不再存在的副屏坐标处。
-///
-/// 策略：
-/// - 若窗口仍在某显示器工作区内 → 无需操作
-/// - 若窗口完全离屏（副屏已拔除）→ `find_best_monitor` 回退到主屏，`clamp_to_work_area` 归位
+/// 显示器拓扑变化（接入/拔出外接屏、分辨率或 DPI 变更）时的自愈重排：
+/// 1. 若当前显示器拓扑已有独立保存的布局快照（`monitor_layouts[topo_key]`），直接按该拓扑精准恢复；
+/// 2. 否则基于已保存快照做跨 DPI 尺寸折算与工作区安全约束，避免外接屏移除后窗口变形或离屏；
+/// 3. 仅更新当前拓扑快照，绝不破坏其他显示器组合（如双屏模式）的已保存布局。
 pub fn reposition_all_to_valid_screens(
     widget_windows: &HashMap<String, (gpui::AnyWindowHandle, isize, isize)>,
     cx: &mut App,
@@ -18,6 +14,7 @@ pub fn reposition_all_to_valid_screens(
         return;
     }
 
+    let topo_key = widget_core::monitor_topology_key(&monitors);
     let mut config = cx
         .try_global::<widget_core::AppConfig>()
         .cloned()
@@ -29,24 +26,66 @@ pub fn reposition_all_to_valid_screens(
             continue;
         }
 
-        let Some((px, py, pw, ph)) =
+        let Some((curr_x, curr_y, curr_w, curr_h)) =
             crate::window::platform::windows::get_hwnd_physical_rect(*hwnd)
         else {
             continue;
         };
 
-        let Some(target_monitor) = widget_core::find_best_monitor(&monitors, px, py, pw, ph) else {
-            continue;
+        // 1. 优先查当前显示器拓扑的专属历史快照；没有则回退全局插件配置并做跨 DPI 尺寸纠偏
+        let (target_monitor, nx, ny, nw, nh) = if let Some(saved_snap) = config
+            .monitor_layouts
+            .get(&topo_key)
+            .and_then(|m| m.get(id.as_str()))
+            .cloned()
+        {
+            let Some(m) = widget_core::find_best_monitor(
+                &monitors,
+                saved_snap.phys_x,
+                saved_snap.phys_y,
+                saved_snap.phys_w,
+                saved_snap.phys_h,
+            ) else {
+                continue;
+            };
+            let (x, y, w, h) = if saved_snap.phys_w > 0 && saved_snap.phys_h > 0 {
+                widget_core::clamp_to_work_area(
+                    m,
+                    saved_snap.phys_x,
+                    saved_snap.phys_y,
+                    saved_snap.phys_w,
+                    saved_snap.phys_h,
+                )
+            } else {
+                widget_core::adapt_bounds_for_monitor(&saved_snap, m)
+            };
+            (m, x, y, w, h)
+        } else if let Some(p) = config.plugins.get(id.as_str()) {
+            let snap = widget_core::WidgetBoundsSnapshot::from(p);
+            let Some(m) = widget_core::find_best_monitor(
+                &monitors,
+                if snap.phys_w > 0 { snap.phys_x } else { curr_x },
+                if snap.phys_h > 0 { snap.phys_y } else { curr_y },
+                if snap.phys_w > 0 { snap.phys_w } else { curr_w },
+                if snap.phys_h > 0 { snap.phys_h } else { curr_h },
+            ) else {
+                continue;
+            };
+            let (x, y, w, h) = widget_core::adapt_bounds_for_monitor(&snap, m);
+            (m, x, y, w, h)
+        } else {
+            let Some(m) = widget_core::find_best_monitor(&monitors, curr_x, curr_y, curr_w, curr_h)
+            else {
+                continue;
+            };
+            let (x, y, w, h) = widget_core::clamp_to_work_area(m, curr_x, curr_y, curr_w, curr_h);
+            (m, x, y, w, h)
         };
 
-        let (nx, ny, nw, nh) = widget_core::clamp_to_work_area(target_monitor, px, py, pw, ph);
-
-        if nx == px && ny == py && nw == pw && nh == ph {
-            // 已经在工作区内，无需移动
+        if nx == curr_x && ny == curr_y && nw == curr_w && nh == curr_h {
             continue;
         }
 
-        // 窗口位置需要修正（离屏或超出工作区）
         unsafe {
             windows_sys::Win32::UI::WindowsAndMessaging::SetWindowPos(
                 *hwnd as _,
@@ -60,46 +99,37 @@ pub fn reposition_all_to_valid_screens(
             );
         }
 
-        // 同步更新配置中的物理坐标，确保下次重启时位置正确
-        let entry =
-            config
-                .plugins
-                .entry(id.to_string())
-                .or_insert_with(|| widget_core::PluginConfig {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 0.0,
-                    height: 0.0,
-                    scale: target_monitor.scale_factor,
-                    phys_x: 0,
-                    phys_y: 0,
-                    phys_w: 0,
-                    phys_h: 0,
-                    always_on_top: false,
-                    mouse_passthrough: false,
-                    pinned_to_desktop: false,
-                    loaded: true,
-                    enabled: true,
-                    theme_override: None,
-                });
-        entry.phys_x = nx;
-        entry.phys_y = ny;
-        entry.phys_w = nw;
-        entry.phys_h = nh;
-        entry.scale = target_monitor.scale_factor;
-        entry.x = nx as f32 / target_monitor.scale_factor;
-        entry.y = ny as f32 / target_monitor.scale_factor;
-        entry.width = nw as f32 / target_monitor.scale_factor;
-        entry.height = nh as f32 / target_monitor.scale_factor;
+        let scale = if target_monitor.scale_factor > 0.1 {
+            target_monitor.scale_factor
+        } else {
+            1.0
+        };
+        let snap = widget_core::WidgetBoundsSnapshot {
+            x: nx as f32 / scale,
+            y: ny as f32 / scale,
+            width: nw as f32 / scale,
+            height: nh as f32 / scale,
+            scale,
+            phys_x: nx,
+            phys_y: ny,
+            phys_w: nw,
+            phys_h: nh,
+        };
+        config
+            .monitor_layouts
+            .entry(topo_key.clone())
+            .or_default()
+            .insert(id.to_string(), snap);
 
         any_moved = true;
         println!(
-            "[WindowManager] 显示器变更自愈：插件 {} 已归位到 ({}, {}) {}x{}",
-            id, nx, ny, nw, nh
+            "[WindowManager] 显示器拓扑变更({})：插件 {} 已恢复/归位至 ({}, {}) {}x{} (scale={})",
+            topo_key, id, nx, ny, nw, nh, scale
         );
     }
 
     if any_moved {
         cx.set_global(config);
+        widget_core::save_config_now(cx);
     }
 }

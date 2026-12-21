@@ -76,7 +76,7 @@ pub fn trigger_screen_lookup(cx: &mut App) {
         if LOOKUP_SEQ.load(Ordering::Acquire) != seq {
             return;
         }
-        let _ = cx.update(|cx| match res {
+        cx.update(|cx| match res {
             Ok(Some(hit)) => run_lookup_pipeline(
                 cx,
                 seq,
@@ -195,7 +195,7 @@ fn run_lookup_pipeline(
             if LOOKUP_SEQ.load(Ordering::Acquire) != seq {
                 return;
             }
-            let _ = cx.update(|cx| {
+            cx.update(|cx| {
                 if let Some(mut s) = cx.try_global::<LookupOverlaySnapshot>().cloned() {
                     if s.seq == seq {
                         match res {
@@ -243,7 +243,7 @@ fn dispatch_ai_explain(
         if LOOKUP_SEQ.load(Ordering::Acquire) != seq {
             return;
         }
-        let _ = cx.update(|cx| {
+        cx.update(|cx| {
             if let Some(mut s) = cx.try_global::<LookupOverlaySnapshot>().cloned() {
                 if s.seq == seq {
                     match res {

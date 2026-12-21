@@ -248,6 +248,10 @@ impl WindowManager {
     pub fn save_all_plugin_bounds(&self, cx: &mut App, store: &Store) {
         let mut config = cx.try_global::<AppConfig>().cloned().unwrap_or_default();
 
+        // 循环外一次性枚举显示器与拓扑指纹，避免对每个插件重复调用 EnumDisplayMonitors
+        let monitors = widget_core::enumerate_monitors();
+        let topo_key = (!monitors.is_empty()).then(|| widget_core::monitor_topology_key(&monitors));
+
         for (id, (handle, hwnd, _owner)) in &self.widget_windows {
             // 使用 GPUI 内部方法获取逻辑位置（DIPs），确保与 spawn_window 时的 px(x) 保持一致
             // 这会自动处理 DPI 缩放问题
@@ -317,6 +321,15 @@ impl WindowManager {
                     entry.phys_y = phys_y;
                     entry.phys_w = phys_w;
                     entry.phys_h = phys_h;
+                }
+
+                let snap = widget_core::WidgetBoundsSnapshot::from(&*entry);
+                if let Some(ref key) = topo_key {
+                    config
+                        .monitor_layouts
+                        .entry(key.clone())
+                        .or_default()
+                        .insert(id.to_string(), snap);
                 }
 
                 println!(

@@ -177,7 +177,9 @@ impl Render for StretchlyWidget {
             .bg(t.bg_base)
             .text_color(t.text_primary)
             .rounded(px(t.shape.radius_widget))
-            .when(!is_pure_transparent, |d| d.border_1().border_color(t.border))
+            .when(!is_pure_transparent, |d| {
+                d.border_1().border_color(t.border)
+            })
             .overflow_hidden()
             .when(!is_pure_transparent, |d| {
                 d.child(

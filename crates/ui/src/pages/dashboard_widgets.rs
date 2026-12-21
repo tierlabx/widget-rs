@@ -124,15 +124,9 @@ pub fn render_widget_card(
                                         .text_color(t.text_primary)
                                         .child(title_string),
                                 )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(t.text_secondary)
-                                        .child(format!(
-                                            "~{:.1} MB",
-                                            estimated_memory as f64 / 1024.0 / 1024.0
-                                        )),
-                                ),
+                                .child(div().text_xs().text_color(t.text_secondary).child(
+                                    format!("~{:.1} MB", estimated_memory as f64 / 1024.0 / 1024.0),
+                                )),
                         ),
                 )
                 .child(status_badge),
@@ -181,10 +175,9 @@ pub fn render_widget_card(
                                 .active(|s| s.opacity(0.82))
                                 .on_click(move |_, _, cx| {
                                     cx.update_global::<widget_core::AppConfig, _>(|c, _| {
-                                        let p = c
-                                            .plugins
-                                            .entry(pid.clone())
-                                            .or_insert_with(|| default_plugin_cfg(is_loaded, is_enabled));
+                                        let p = c.plugins.entry(pid.clone()).or_insert_with(|| {
+                                            default_plugin_cfg(is_loaded, is_enabled)
+                                        });
                                         p.always_on_top = !always_on_top;
                                     });
                                     let hwnd = widget_core::get_plugin_hwnd(&pid);
@@ -192,7 +185,12 @@ pub fn render_widget_card(
                                     widget_core::save_config_now(cx);
                                     cx.refresh_windows();
                                 })
-                                .child(div().text_xs().font_weight(FontWeight::MEDIUM).child("置顶"))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child("置顶"),
+                                )
                         })
                         .child({
                             let pid = id_string.clone();
@@ -211,7 +209,11 @@ pub fn render_widget_card(
                                 } else {
                                     idle_border
                                 })
-                                .bg(if mouse_passthrough { active_bg } else { idle_bg })
+                                .bg(if mouse_passthrough {
+                                    active_bg
+                                } else {
+                                    idle_bg
+                                })
                                 .text_color(if mouse_passthrough {
                                     t.accent
                                 } else {
@@ -227,10 +229,9 @@ pub fn render_widget_card(
                                 .active(|s| s.opacity(0.82))
                                 .on_click(move |_, _, cx| {
                                     cx.update_global::<widget_core::AppConfig, _>(|c, _| {
-                                        let p = c
-                                            .plugins
-                                            .entry(pid.clone())
-                                            .or_insert_with(|| default_plugin_cfg(is_loaded, is_enabled));
+                                        let p = c.plugins.entry(pid.clone()).or_insert_with(|| {
+                                            default_plugin_cfg(is_loaded, is_enabled)
+                                        });
                                         p.mouse_passthrough = !mouse_passthrough;
                                     });
                                     let hwnd = widget_core::get_plugin_hwnd(&pid);
@@ -241,7 +242,12 @@ pub fn render_widget_card(
                                     widget_core::save_config_now(cx);
                                     cx.refresh_windows();
                                 })
-                                .child(div().text_xs().font_weight(FontWeight::MEDIUM).child("穿透"))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child("穿透"),
+                                )
                         })
                         .child(if has_settings {
                             let pid = id_string.clone();
@@ -268,7 +274,12 @@ pub fn render_widget_card(
                                         cb(cx, &pid);
                                     }
                                 })
-                                .child(div().text_xs().font_weight(FontWeight::MEDIUM).child("设置"))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child("设置"),
+                                )
                                 .into_any_element()
                         } else {
                             div().into_any_element()
@@ -295,10 +306,9 @@ pub fn render_widget_card(
                                         }
                                     });
                                     cx.update_global::<widget_core::AppConfig, _>(|c, _| {
-                                        let p = c
-                                            .plugins
-                                            .entry(pid.clone())
-                                            .or_insert_with(|| default_plugin_cfg(new_loaded, new_loaded));
+                                        let p = c.plugins.entry(pid.clone()).or_insert_with(|| {
+                                            default_plugin_cfg(new_loaded, new_loaded)
+                                        });
                                         p.loaded = new_loaded;
                                         if new_loaded {
                                             p.enabled = true;

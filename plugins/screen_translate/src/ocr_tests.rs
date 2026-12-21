@@ -124,8 +124,8 @@ fn test_compute_capture_rect_clamps_to_monitor() {
 }
 
 #[test]
-fn test_preprocess_for_ocr_doubles_dimensions_and_sets_opaque_alpha() {
-    let region = CapturedRegion {
+fn test_preprocess_for_ocr_upscales_small_and_large_regions_with_opaque_alpha() {
+    let small = CapturedRegion {
         width: 4,
         height: 2,
         bgra: vec![200u8; 4 * 2 * 4],
@@ -138,9 +138,38 @@ fn test_preprocess_for_ocr_doubles_dimensions_and_sets_opaque_alpha() {
         local_cursor: (2, 1),
         scale: 1.0,
     };
-    let prep = preprocess_for_ocr(&region);
-    assert_eq!(prep.width, 8);
-    assert_eq!(prep.height, 4);
-    assert_eq!(prep.upscale_factor, 2.0);
-    assert!(prep.bgra.chunks_exact(4).all(|px| px[3] == 255));
+    let prep_small = preprocess_for_ocr(&small);
+    assert_eq!(prep_small.width, 12);
+    assert_eq!(prep_small.height, 6);
+    assert_eq!(prep_small.upscale_factor, 3.0);
+    assert!(prep_small
+        .bgra
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|px| px[3] == 255));
+
+    let large = CapturedRegion {
+        width: 700,
+        height: 2,
+        bgra: vec![200u8; 700 * 2 * 4],
+        screen_rect: Rect {
+            left: 0,
+            top: 0,
+            right: 700,
+            bottom: 2,
+        },
+        local_cursor: (350, 1),
+        scale: 1.0,
+    };
+    let prep_large = preprocess_for_ocr(&large);
+    assert_eq!(prep_large.width, 1400);
+    assert_eq!(prep_large.height, 4);
+    assert_eq!(prep_large.upscale_factor, 2.0);
+    assert!(prep_large
+        .bgra
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|px| px[3] == 255));
 }

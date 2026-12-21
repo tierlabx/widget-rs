@@ -197,25 +197,25 @@ pub fn render_market_banners(cx: &mut App) -> Option<gpui::AnyElement> {
                         .child(gpui_component::Icon::new(icon).size(px(15.0)))
                         .child(div().text_xs().child(msg.clone())),
                 )
-                .child({
-                    let t = widget_core::theme::current_panel_palette();
-                    let hover_bg = t.bg_hover;
-                    let text_primary = t.text_primary;
-                    div()
-                        .id("btn-close-market-notice")
-                        .cursor_pointer()
-                        .p(px(4.0))
-                        .rounded(px(4.0))
-                        .text_color(t.text_secondary)
-                        .hover(move |s| s.bg(hover_bg).text_color(text_primary))
-                }
-                        .on_click(|_, _, cx| {
-                            clear_marketplace_notice(cx);
-                        })
-                        .child(
-                            gpui_component::Icon::new(gpui_component::IconName::Close)
-                                .size(px(14.0)),
-                        ),
+                .child(
+                    {
+                        let t = widget_core::theme::current_panel_palette();
+                        let hover_bg = t.bg_hover;
+                        let text_primary = t.text_primary;
+                        div()
+                            .id("btn-close-market-notice")
+                            .cursor_pointer()
+                            .p(px(4.0))
+                            .rounded(px(4.0))
+                            .text_color(t.text_secondary)
+                            .hover(move |s| s.bg(hover_bg).text_color(text_primary))
+                    }
+                    .on_click(|_, _, cx| {
+                        clear_marketplace_notice(cx);
+                    })
+                    .child(
+                        gpui_component::Icon::new(gpui_component::IconName::Close).size(px(14.0)),
+                    ),
                 )
                 .into_any_element(),
         );
@@ -317,11 +317,11 @@ fn render_retry_banner(text: String, bg: Rgba, border: Rgba, text_color: Rgba) -
                     .text_color(t.text_primary)
                     .hover(move |s| s.bg(hover_bg))
             }
-                .on_click(|_, _, cx| {
-                    fetch_marketplace_index(true, cx);
-                })
-                .child(gpui_component::Icon::new(gpui_component::IconName::Redo).size(px(12.0)))
-                .child(div().text_xs().child("重试连接")),
+            .on_click(|_, _, cx| {
+                fetch_marketplace_index(true, cx);
+            })
+            .child(gpui_component::Icon::new(gpui_component::IconName::Redo).size(px(12.0)))
+            .child(div().text_xs().child("重试连接")),
         )
         .into_any_element()
 }

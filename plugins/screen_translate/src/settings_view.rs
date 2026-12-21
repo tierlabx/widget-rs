@@ -1,8 +1,9 @@
 use crate::config::ScreenTranslateConfig;
 use crate::dict::resolve_dict_path;
 use crate::ocr::available_ocr_languages;
+use crate::settings_view_widgets::{cycle_row, input_field, toggle_row};
 use gpui::*;
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::InputState;
 use widget_core::{render_settings_shell, settings_card, settings_section_header};
 
 const HOTKEY_PRESETS: &[(&[&str], &str)] = &[
@@ -68,78 +69,6 @@ impl TranslateSettingsView {
     }
 }
 
-fn toggle_row(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    desc: impl Into<SharedString>,
-    value: bool,
-    on_toggle: impl Fn(&mut TranslateSettingsView, &mut Context<TranslateSettingsView>) + 'static,
-    cx: &mut Context<TranslateSettingsView>,
-) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(12.0))
-        .px(px(14.0))
-        .py(px(10.0))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(2.0))
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(rgb(0xe6edf3))
-                        .child(label.into()),
-                )
-                .child(div().text_xs().text_color(rgb(0x8b949e)).child(desc.into())),
-        )
-        .child(
-            div()
-                .id(id.into())
-                .px(px(10.0))
-                .py(px(4.0))
-                .rounded(px(999.0))
-                .cursor_pointer()
-                .text_xs()
-                .bg(if value { rgb(0x238636) } else { rgb(0x21262d) })
-                .text_color(if value { rgb(0xffffff) } else { rgb(0x8b949e) })
-                .on_click(cx.listener(move |this, _, _, cx| on_toggle(this, cx)))
-                .child(if value { "已开启" } else { "已关闭" }),
-        )
-}
-
-fn input_field(label: &str, input: &Entity<InputState>) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(4.0))
-        .px(px(14.0))
-        .py(px(8.0))
-        .border_t_1()
-        .border_color(rgb(0x21262d))
-        .child(
-            div()
-                .text_xs()
-                .text_color(rgb(0x8b949e))
-                .child(label.to_string()),
-        )
-        .child(
-            div()
-                .px(px(8.0))
-                .py(px(4.0))
-                .rounded(px(6.0))
-                .bg(rgb(0x0d1117))
-                .border_1()
-                .border_color(rgb(0x30363d))
-                .child(Input::new(input).appearance(false).bordered(false)),
-        )
-}
-
 impl Render for TranslateSettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let dict_path = resolve_dict_path(&self.config.dict_db_path);
@@ -179,50 +108,28 @@ impl Render for TranslateSettingsView {
                         },
                         cx,
                     ))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .px(px(14.0))
-                            .py(px(10.0))
-                            .border_t_1()
-                            .border_color(rgb(0x21262d))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xe6edf3))
-                                    .child("切换组合键"),
-                            )
-                            .child(
-                                div()
-                                    .id("st-hotkey-cycle")
-                                    .px(px(10.0))
-                                    .py(px(4.0))
-                                    .rounded(px(6.0))
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .bg(rgb(0x21262d))
-                                    .text_color(rgb(0xe6edf3))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        let cur = this.config.hotkey_label();
-                                        let idx = HOTKEY_PRESETS
-                                            .iter()
-                                            .position(|(m, k)| {
-                                                format!("{}+{k}", m.join("+")) == cur
-                                            })
-                                            .map(|i| (i + 1) % HOTKEY_PRESETS.len())
-                                            .unwrap_or(0);
-                                        let (mods, key) = HOTKEY_PRESETS[idx];
-                                        this.config.hotkey_modifiers =
-                                            mods.iter().map(|s| s.to_string()).collect();
-                                        this.config.hotkey_key = key.to_string();
-                                        this.save_and_apply(cx);
-                                        cx.notify();
-                                    }))
-                                    .child(hotkey_label),
-                            ),
-                    )
+                    .child(cycle_row(
+                        "st-hotkey-cycle",
+                        "切换组合键",
+                        None,
+                        hotkey_label,
+                        true,
+                        |this, cx| {
+                            let cur = this.config.hotkey_label();
+                            let idx = HOTKEY_PRESETS
+                                .iter()
+                                .position(|(m, k)| format!("{}+{k}", m.join("+")) == cur)
+                                .map(|i| (i + 1) % HOTKEY_PRESETS.len())
+                                .unwrap_or(0);
+                            let (mods, key) = HOTKEY_PRESETS[idx];
+                            this.config.hotkey_modifiers =
+                                mods.iter().map(|s| s.to_string()).collect();
+                            this.config.hotkey_key = key.to_string();
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    ))
                     .child(
                         div()
                             .border_t_1()
@@ -263,93 +170,48 @@ impl Render for TranslateSettingsView {
             .child(settings_section_header("OCR 识别引擎（2x 高清增强）"))
             .child(
                 settings_card()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .px(px(14.0))
-                            .py(px(10.0))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .text_color(rgb(0xe6edf3))
-                                            .child("识别语言包"),
-                                    )
-                                    .child(div().text_xs().text_color(rgb(0x8b949e)).child(
-                                        if self.ocr_languages.is_empty() {
-                                            "未检测到语言包，请在 Windows 设置中添加".to_string()
-                                        } else {
-                                            format!("已安装：{}", self.ocr_languages.join(", "))
-                                        },
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .id("st-ocr-lang-cycle")
-                                    .px(px(10.0))
-                                    .py(px(4.0))
-                                    .rounded(px(6.0))
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .bg(rgb(0x21262d))
-                                    .text_color(rgb(0xe6edf3))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let idx = lang_options
-                                            .iter()
-                                            .position(|l| l == &this.config.ocr_language)
-                                            .map(|i| (i + 1) % lang_options.len())
-                                            .unwrap_or(0);
-                                        this.config.ocr_language = lang_options[idx].clone();
-                                        this.save_and_apply(cx);
-                                        cx.notify();
-                                    }))
-                                    .child(current_lang),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .px(px(14.0))
-                            .py(px(10.0))
-                            .border_t_1()
-                            .border_color(rgb(0x21262d))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xe6edf3))
-                                    .child("截屏范围档位"),
-                            )
-                            .child(
-                                div()
-                                    .id("st-capture-preset")
-                                    .px(px(10.0))
-                                    .py(px(4.0))
-                                    .rounded(px(6.0))
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .bg(rgb(0x21262d))
-                                    .text_color(rgb(0xe6edf3))
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.config.capture_preset =
-                                            match this.config.capture_preset.as_str() {
-                                                "compact" => "standard".to_string(),
-                                                "standard" => "wide".to_string(),
-                                                _ => "compact".to_string(),
-                                            };
-                                        this.save_and_apply(cx);
-                                        cx.notify();
-                                    }))
-                                    .child(preset_label),
-                            ),
-                    ),
+                    .child(cycle_row(
+                        "st-ocr-lang-cycle",
+                        "识别语言包",
+                        Some(
+                            if self.ocr_languages.is_empty() {
+                                "未检测到语言包，请在 Windows 设置中添加".to_string()
+                            } else {
+                                format!("已安装：{}", self.ocr_languages.join(", "))
+                            }
+                            .into(),
+                        ),
+                        current_lang,
+                        false,
+                        move |this, cx| {
+                            let idx = lang_options
+                                .iter()
+                                .position(|l| l == &this.config.ocr_language)
+                                .map(|i| (i + 1) % lang_options.len())
+                                .unwrap_or(0);
+                            this.config.ocr_language = lang_options[idx].clone();
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .child(cycle_row(
+                        "st-capture-preset",
+                        "截屏范围档位",
+                        None,
+                        preset_label,
+                        true,
+                        |this, cx| {
+                            this.config.capture_preset = match this.config.capture_preset.as_str() {
+                                "compact" => "standard".to_string(),
+                                "standard" => "wide".to_string(),
+                                _ => "compact".to_string(),
+                            };
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    )),
             )
             .child(settings_section_header("离线词典与 AI 语境"))
             .child(

@@ -149,7 +149,9 @@ pub fn render_logs_settings(
                                 div()
                                     .text_base()
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(widget_core::theme::current_panel_palette().text_primary)
+                                    .text_color(
+                                        widget_core::theme::current_panel_palette().text_primary,
+                                    )
                                     .child("异常与崩溃日志 (crash.log)"),
                             )
                             .child(
@@ -255,13 +257,17 @@ fn render_path_card(
                             div()
                                 .text_base()
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(widget_core::theme::current_panel_palette().text_primary)
+                                .text_color(
+                                    widget_core::theme::current_panel_palette().text_primary,
+                                )
                                 .child(title),
                         )
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(widget_core::theme::current_panel_palette().text_secondary)
+                                .text_color(
+                                    widget_core::theme::current_panel_palette().text_secondary,
+                                )
                                 .child(subtitle.to_string()),
                         ),
                 )
@@ -290,25 +296,23 @@ fn render_path_card(
                         )),
                 ),
         )
-        .child(
-            {
-                let t = widget_core::theme::current_panel_palette();
-                div()
-                    .w_full()
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .bg(t.bg_elevated)
-                    .border_1()
-                    .border_color(t.border_subtle)
-                    .rounded(px(6.0))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(t.text_secondary)
-                            .child(path_display.to_string()),
-                    )
-            },
-        )
+        .child({
+            let t = widget_core::theme::current_panel_palette();
+            div()
+                .w_full()
+                .px(px(12.0))
+                .py(px(8.0))
+                .bg(t.bg_elevated)
+                .border_1()
+                .border_color(t.border_subtle)
+                .rounded(px(6.0))
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(t.text_secondary)
+                        .child(path_display.to_string()),
+                )
+        })
         .into_any_element()
 }
 

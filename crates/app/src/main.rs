@@ -64,38 +64,84 @@ fn main() {
 
         cx.set_global(app_config.clone());
 
-        // 注册桌面小组件 DWM 表面材质同步回调（供主题热切换调用）
+        // 注册桌面小组件重绘同步回调（供主题热切换调用，脱离 App 可变借用后同步派发 WM_PAINT 强制刷新全部非激活桌面小组件）
         cx.set_global(widget_core::SyncWidgetSurfacesCallback(
             std::sync::Arc::new(
-                move |cx: &mut App, default_surface: widget_core::theme::SurfaceMode, blur_enabled: bool| {
-                    let entries: Vec<(String, isize)> = cx
+                move |cx: &mut App,
+                      _default_surface: widget_core::theme::SurfaceMode,
+                      _blur_enabled: bool| {
+                    let refresh_targets: Vec<(gpui::AnyWindowHandle, isize)> = cx
                         .try_global::<WindowManager>()
                         .map(|wm| {
                             wm.widget_windows
-                                .iter()
-                                .filter(|(_, (_, hwnd, _))| *hwnd != 0)
-                                .map(|(id, (_, hwnd, _))| (id.clone(), *hwnd))
+                                .values()
+                                .filter(|(_, hwnd, _)| *hwnd != 0)
+                                .map(|(handle, hwnd, _)| (*handle, *hwnd))
                                 .collect()
                         })
                         .unwrap_or_default();
-                    let cfg = cx.try_global::<AppConfig>().cloned();
-                    let skins = widget_core::theme::all_skins();
-                    for (plugin_id, hwnd) in entries {
-                        let surface = if let Some(ref app_cfg) = cfg {
-                            let ov = app_cfg
-                                .plugins
-                                .get(&plugin_id)
-                                .and_then(|p| p.theme_override.as_ref());
-                            widget_core::theme::resolve_plugin_surface_mode(
-                                &app_cfg.theme,
-                                &skins,
-                                ov,
-                            )
-                        } else {
-                            default_surface
-                        };
-                        widget_core::theme::apply_window_surface_mode(hwnd, surface, blur_enabled);
+
+                    if refresh_targets.is_empty() {
+                        return;
                     }
+
+                    // 切主题时不再重复调用 apply_window_surface_mode，避免反复变更 DWM/WCA 属性打断非激活 DirectComposition 合成；
+                    // 改为先标记 GPUI 窗口脏，再在释放 AppCell 借用后的主 UI 线程同步派发 WM_PAINT 立即上屏。
+                    cx.spawn(async move |cx| {
+                        let hwnds: Vec<isize> = refresh_targets.iter().map(|(_, h)| *h).collect();
+                        cx.update(|cx| {
+                            for (handle, _) in refresh_targets {
+                                let _ = handle.update(cx, |_, win, _| {
+                                    win.refresh();
+                                });
+                            }
+                        });
+
+                        unsafe {
+                            use windows_sys::Win32::Graphics::Gdi::{
+                                RedrawWindow, RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW,
+                            };
+                            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                                IsWindow, IsWindowVisible,
+                            };
+                            for &hwnd in &hwnds {
+                                let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
+                                if IsWindow(hwnd_ptr) != 0 && IsWindowVisible(hwnd_ptr) != 0 {
+                                    RedrawWindow(
+                                        hwnd_ptr,
+                                        std::ptr::null(),
+                                        std::ptr::null_mut(),
+                                        RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN,
+                                    );
+                                }
+                            }
+                        }
+
+                        // 兜底重绘：若首次同步重绘恰好撞上嵌套绘制重入被 GPUI 暂缓，45ms 后再触发一次确保必然上屏
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(45))
+                            .await;
+                        unsafe {
+                            use windows_sys::Win32::Graphics::Gdi::{
+                                RedrawWindow, RDW_INVALIDATE, RDW_UPDATENOW,
+                            };
+                            use windows_sys::Win32::UI::WindowsAndMessaging::{
+                                IsWindow, IsWindowVisible,
+                            };
+                            for hwnd in hwnds {
+                                let hwnd_ptr = hwnd as windows_sys::Win32::Foundation::HWND;
+                                if IsWindow(hwnd_ptr) != 0 && IsWindowVisible(hwnd_ptr) != 0 {
+                                    RedrawWindow(
+                                        hwnd_ptr,
+                                        std::ptr::null(),
+                                        std::ptr::null_mut(),
+                                        RDW_INVALIDATE | RDW_UPDATENOW,
+                                    );
+                                }
+                            }
+                        }
+                    })
+                    .detach();
                 },
             ),
         ));

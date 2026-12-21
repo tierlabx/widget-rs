@@ -16,6 +16,7 @@ mod overlay_guard;
 mod overlay_layout;
 mod overlay_win32;
 mod settings_view;
+mod settings_view_widgets;
 mod tts;
 mod types;
 mod view;
@@ -121,7 +122,7 @@ fn ensure_event_loop(cx: &mut App) -> mpsc::Sender<BgEvent> {
         let Some(ev) = ev else {
             break;
         };
-        let _ = cx.update(|cx| match ev {
+        cx.update(|cx| match ev {
             BgEvent::Hotkey if PLUGIN_LOADED.load(Ordering::Acquire) => {
                 lookup::trigger_screen_lookup(cx)
             }

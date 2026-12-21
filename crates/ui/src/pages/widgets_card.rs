@@ -227,7 +227,10 @@ fn render_card_header(
                                     div()
                                         .text_base()
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(widget_core::theme::current_panel_palette().text_primary)
+                                        .text_color(
+                                            widget_core::theme::current_panel_palette()
+                                                .text_primary,
+                                        )
                                         .child(item.name.clone()),
                                 )
                                 .children(type_badge),

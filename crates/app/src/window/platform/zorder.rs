@@ -14,6 +14,37 @@ use super::windows::WND_PROCS;
 const EVENT_SYSTEM_FOREGROUND: u32 = 0x0003;
 const WINEVENT_OUTOFCONTEXT: u32 = 0x0000;
 const WINEVENT_SKIPOWNPROCESS: u32 = 0x0002;
+const DWMWA_CLOAKED: u32 = 14;
+
+/// 作用域守卫：安全切换 `ALLOW_EXPLICIT_ZORDER`，确保提前返回或异常展开时必然复位。
+struct ExplicitZOrderGuard;
+
+impl ExplicitZOrderGuard {
+    fn acquire() -> Self {
+        widget_core::ALLOW_EXPLICIT_ZORDER.store(true, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for ExplicitZOrderGuard {
+    fn drop(&mut self) {
+        widget_core::ALLOW_EXPLICIT_ZORDER.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 判断窗口是否处于 DWM 隐身状态（如 Windows 10/11 挂起的 UWP 或虚拟桌面窗口）。
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked: u32 = 0;
+    let hr = unsafe {
+        windows_sys::Win32::Graphics::Dwm::DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&mut cloaked as *mut u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        )
+    };
+    hr == 0 && cloaked != 0
+}
 
 type WinEventProc = unsafe extern "system" fn(
     h_win_event_hook: isize,
@@ -84,6 +115,7 @@ pub fn sink_non_topmost_widgets_behind(fg_hwnd: isize) {
             steps += 1;
             let c_val = cursor as isize;
             if IsWindowVisible(cursor) != 0
+                && !is_cloaked(cursor)
                 && !is_desktop_or_shell_window(cursor)
                 && !is_registered_widget(c_val)
                 && !is_topmost_hwnd(cursor)
@@ -106,7 +138,7 @@ pub fn sink_non_topmost_widgets_behind(fg_hwnd: isize) {
             return;
         }
 
-        widget_core::ALLOW_EXPLICIT_ZORDER.store(true, Ordering::SeqCst);
+        let _zorder_guard = ExplicitZOrderGuard::acquire();
         for w_val in widgets {
             let w = w_val as HWND;
             if w_val == fg_hwnd
@@ -127,7 +159,6 @@ pub fn sink_non_topmost_widgets_behind(fg_hwnd: isize) {
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
         }
-        widget_core::ALLOW_EXPLICIT_ZORDER.store(false, Ordering::SeqCst);
     }
 }
 

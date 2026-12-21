@@ -2,7 +2,43 @@ use gpui::{App, DisplayId};
 
 use super::types::{MonitorInfo, Rect, ResolvedPluginBounds};
 use super::win32::enumerate_monitors;
-use crate::AppConfig;
+use crate::{AppConfig, WidgetBoundsSnapshot};
+
+/// 生成当前显示器拓扑的稳定指纹（数量 + 排序后的位置/分辨率/DPI/主屏标记）
+///
+/// 用于按显示器组合（如「仅笔记本内屏」vs「笔记本 + 外接屏」）隔离保存与还原布局。
+pub fn monitor_topology_key(monitors: &[MonitorInfo]) -> String {
+    let mut parts: Vec<(i32, i32, i32, i32, i32, bool)> = monitors
+        .iter()
+        .map(|m| {
+            (
+                m.rc_monitor.left,
+                m.rc_monitor.top,
+                m.rc_monitor.width(),
+                m.rc_monitor.height(),
+                (m.scale_factor * 100.0).round() as i32,
+                m.is_primary,
+            )
+        })
+        .collect();
+    parts.sort_unstable();
+
+    let joined: Vec<String> = parts
+        .into_iter()
+        .map(|(l, t, w, h, dpi, primary)| {
+            format!(
+                "{},{},{}x{}@{}{}",
+                l,
+                t,
+                w,
+                h,
+                dpi,
+                if primary { 'P' } else { 'S' }
+            )
+        })
+        .collect();
+    format!("{}:{}", monitors.len(), joined.join("|"))
+}
 
 /// 获取主显示器信息（用于 GPUI 全局逻辑坐标基准查询）
 pub fn find_primary_monitor(monitors: &[MonitorInfo]) -> Option<&MonitorInfo> {
@@ -64,7 +100,6 @@ pub fn find_best_monitor(
         return Some(m);
     }
 
-    // 最终回退：主显示器或首个显示器（防止离屏丢失）
     monitors
         .iter()
         .find(|m| m.is_primary)
@@ -108,6 +143,79 @@ pub fn clamp_to_work_area(
     (px, py, pw, ph)
 }
 
+/// 将已保存的布局快照按目标显示器的 DPI 缩放比与工作区边界纠偏：
+/// - 若目标屏 DPI 与保存时不同，按逻辑尺寸 × 目标 DPI 重新折算物理宽高，保证视觉大小一致；
+/// - 若窗口原本位于已拔除的副屏（与目标屏无重叠），同时按 DPI 比例折算偏移并安全约束至工作区内。
+pub fn adapt_bounds_for_monitor(
+    snap: &WidgetBoundsSnapshot,
+    target: &MonitorInfo,
+) -> (i32, i32, i32, i32) {
+    let saved_scale = if snap.scale > 0.1 { snap.scale } else { 1.0 };
+    let target_scale = if target.scale_factor > 0.1 {
+        target.scale_factor
+    } else {
+        1.0
+    };
+    let dpi_changed = (saved_scale - target_scale).abs() > 0.01;
+    let ratio = target_scale / saved_scale;
+
+    let (base_x, base_y, base_w, base_h) = if snap.phys_w > 0 && snap.phys_h > 0 {
+        (snap.phys_x, snap.phys_y, snap.phys_w, snap.phys_h)
+    } else {
+        (
+            (snap.x * saved_scale).round() as i32,
+            (snap.y * saved_scale).round() as i32,
+            (snap.width * saved_scale).round() as i32,
+            (snap.height * saved_scale).round() as i32,
+        )
+    };
+
+    let (adj_w, adj_h) = if dpi_changed {
+        let w = if snap.width > 0.0 {
+            (snap.width * target_scale).round() as i32
+        } else {
+            (base_w as f32 * ratio).round() as i32
+        };
+        let h = if snap.height > 0.0 {
+            (snap.height * target_scale).round() as i32
+        } else {
+            (base_h as f32 * ratio).round() as i32
+        };
+        (w.max(60), h.max(60))
+    } else {
+        (base_w.max(60), base_h.max(60))
+    };
+
+    let (adj_x, adj_y) = if dpi_changed {
+        (
+            (base_x as f32 * ratio).round() as i32,
+            (base_y as f32 * ratio).round() as i32,
+        )
+    } else {
+        (base_x, base_y)
+    };
+
+    clamp_to_work_area(target, adj_x, adj_y, adj_w, adj_h)
+}
+
+fn lookup_bounds_snapshot(
+    cfg: &AppConfig,
+    monitors: &[MonitorInfo],
+    plugin_id: &str,
+) -> Option<(WidgetBoundsSnapshot, bool)> {
+    let topo_key = monitor_topology_key(monitors);
+    if let Some(snap) = cfg
+        .monitor_layouts
+        .get(&topo_key)
+        .and_then(|m| m.get(plugin_id))
+    {
+        return Some((snap.clone(), true));
+    }
+    cfg.plugins
+        .get(plugin_id)
+        .map(|p| (WidgetBoundsSnapshot::from(p), false))
+}
+
 /// 在 GPUI 活跃显示器中匹配包含给定逻辑坐标矩形的 DisplayId
 pub fn match_display_for_logical_bounds(
     cx: &App,
@@ -124,7 +232,6 @@ pub fn match_display_for_logical_bounds(
     let center_x = log_x + log_w / 2.0;
     let center_y = log_y + log_h / 2.0;
 
-    // 1. 优先匹配中心点落入的显示器
     for d in &displays {
         let b = d.bounds();
         let left: f32 = b.origin.x.into();
@@ -137,7 +244,6 @@ pub fn match_display_for_logical_bounds(
         }
     }
 
-    // 2. 次选匹配有重叠相交面积的显示器
     let mut best_overlap: Option<(DisplayId, f32)> = None;
     for d in &displays {
         let b = d.bounds();
@@ -164,13 +270,28 @@ pub fn match_display_for_logical_bounds(
         return Some(id);
     }
 
-    // 3. 回退主屏或第一个显示器
     cx.primary_display()
         .map(|d| d.id())
         .or_else(|| displays.first().map(|d| d.id()))
 }
 
+fn snapshot_probe_rect(snap: &WidgetBoundsSnapshot) -> (i32, i32, i32, i32) {
+    let s = if snap.scale > 0.1 { snap.scale } else { 1.0 };
+    let pick = |phys, log: f32, ok: bool| if ok { phys } else { (log * s).round() as i32 };
+    let has_w = snap.phys_w > 0;
+    let has_h = snap.phys_h > 0;
+    (
+        pick(snap.phys_x, snap.x, has_w),
+        pick(snap.phys_y, snap.y, has_h),
+        pick(snap.phys_w, snap.width, has_w),
+        pick(snap.phys_h, snap.height, has_h),
+    )
+}
+
 /// 解析插件窗口在 GPUI 中的初始逻辑位置与对应的目标 DisplayId
+///
+/// 优先匹配当前显示器拓扑的专属快照；若为新拓扑（如拔掉外接显示器后重启），
+/// 自动按目标屏 DPI 折算尺寸并约束到有效工作区内。
 pub fn resolve_plugin_window_bounds(
     cx: &App,
     plugin_id: &str,
@@ -185,64 +306,49 @@ pub fn resolve_plugin_window_bounds(
         display_id: primary_id,
     };
 
-    let plugin_cfg = cx
-        .try_global::<AppConfig>()
-        .and_then(|cfg| cfg.plugins.get(plugin_id).cloned());
-
-    let Some(p) = plugin_cfg else {
+    let Some(cfg) = cx.try_global::<AppConfig>() else {
         return default_res;
     };
-
-    if p.width <= 0.0 || p.height <= 0.0 {
-        return default_res;
-    }
-
     let monitors = enumerate_monitors();
     if monitors.is_empty() {
         return default_res;
     }
 
-    // 优先使用物理像素坐标匹配目标显示器与计算逻辑坐标
-    if p.phys_w > 0 && p.phys_h > 0 {
-        if let Some(m) = find_best_monitor(&monitors, p.phys_x, p.phys_y, p.phys_w, p.phys_h) {
-            let scale = m.scale_factor;
-            let log_x = p.phys_x as f32 / scale;
-            let log_y = p.phys_y as f32 / scale;
-            let log_w = p.phys_w as f32 / scale;
-            let log_h = p.phys_h as f32 / scale;
-            let display_id = match_display_for_logical_bounds(cx, log_x, log_y, log_w, log_h);
-            return ResolvedPluginBounds {
-                x: log_x,
-                y: log_y,
-                width: log_w,
-                height: log_h,
-                display_id,
-            };
-        }
+    let Some((snap, exact_topology)) = lookup_bounds_snapshot(cfg, &monitors, plugin_id) else {
+        return default_res;
+    };
+
+    if snap.width <= 0.0 && snap.phys_w <= 0 {
+        return default_res;
     }
 
-    // 回退尝试使用逻辑坐标
-    let s = if p.scale > 0.0 { p.scale } else { 1.0 };
-    let approx_px = (p.x * s).round() as i32;
-    let approx_py = (p.y * s).round() as i32;
-    let approx_pw = (p.width * s).round() as i32;
-    let approx_ph = (p.height * s).round() as i32;
+    let (probe_x, probe_y, probe_w, probe_h) = snapshot_probe_rect(&snap);
+    let Some(m) = find_best_monitor(&monitors, probe_x, probe_y, probe_w, probe_h) else {
+        return default_res;
+    };
 
-    if find_best_monitor(&monitors, approx_px, approx_py, approx_pw, approx_ph).is_some() {
-        let display_id = match_display_for_logical_bounds(cx, p.x, p.y, p.width, p.height);
-        ResolvedPluginBounds {
-            x: p.x,
-            y: p.y,
-            width: p.width,
-            height: p.height,
-            display_id,
-        }
+    let (px, py, pw, ph) = if exact_topology && snap.phys_w > 0 && snap.phys_h > 0 {
+        clamp_to_work_area(m, snap.phys_x, snap.phys_y, snap.phys_w, snap.phys_h)
     } else {
-        println!(
-            "[resolve_plugin_bounds] 插件 {} 坐标不在任何活跃显示器上，安全回退主屏默认位置",
-            plugin_id
-        );
-        default_res
+        adapt_bounds_for_monitor(&snap, m)
+    };
+
+    let scale = if m.scale_factor > 0.1 {
+        m.scale_factor
+    } else {
+        1.0
+    };
+    let log_x = px as f32 / scale;
+    let log_y = py as f32 / scale;
+    let log_w = pw as f32 / scale;
+    let log_h = ph as f32 / scale;
+    let display_id = match_display_for_logical_bounds(cx, log_x, log_y, log_w, log_h);
+    ResolvedPluginBounds {
+        x: log_x,
+        y: log_y,
+        width: log_w,
+        height: log_h,
+        display_id,
     }
 }
 
@@ -256,21 +362,30 @@ pub fn resolve_plugin_bounds(
     (res.x, res.y, res.width, res.height)
 }
 
-/// 获取插件已保存的物理像素坐标（经过显示器边界校验与安全工作区 Clamping）
+/// 获取插件在当前显示器拓扑下的目标物理像素坐标（优先拓扑快照，跨 DPI 自动按逻辑尺寸纠偏）
 pub fn get_saved_physical_bounds(cx: &App, plugin_id: &str) -> Option<(i32, i32, i32, i32)> {
-    let p = cx
-        .try_global::<AppConfig>()
-        .and_then(|cfg| cfg.plugins.get(plugin_id).cloned())?;
-
-    if p.phys_w <= 0 || p.phys_h <= 0 {
+    let cfg = cx.try_global::<AppConfig>()?;
+    let monitors = enumerate_monitors();
+    if monitors.is_empty() {
         return None;
     }
 
-    let monitors = enumerate_monitors();
-    let monitor = find_best_monitor(&monitors, p.phys_x, p.phys_y, p.phys_w, p.phys_h)?;
+    let (snap, exact_topology) = lookup_bounds_snapshot(cfg, &monitors, plugin_id)?;
+    if snap.phys_w <= 0 && snap.width <= 0.0 {
+        return None;
+    }
 
-    let (phys_w, phys_h) = (p.phys_w, p.phys_h);
-
-    let clamped = clamp_to_work_area(monitor, p.phys_x, p.phys_y, phys_w, phys_h);
-    Some(clamped)
+    let (probe_x, probe_y, probe_w, probe_h) = snapshot_probe_rect(&snap);
+    let monitor = find_best_monitor(&monitors, probe_x, probe_y, probe_w, probe_h)?;
+    if exact_topology && snap.phys_w > 0 && snap.phys_h > 0 {
+        Some(clamp_to_work_area(
+            monitor,
+            snap.phys_x,
+            snap.phys_y,
+            snap.phys_w,
+            snap.phys_h,
+        ))
+    } else {
+        Some(adapt_bounds_for_monitor(&snap, monitor))
+    }
 }

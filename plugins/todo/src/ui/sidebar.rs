@@ -145,9 +145,7 @@ pub fn render_sidebar<V: 'static>(
                     if is_active {
                         s.bg(all_active_hover_bg)
                     } else {
-                        s.w(px(55.0))
-                            .bg(inactive_hover_bg)
-                            .text_color(hover_text)
+                        s.w(px(55.0)).bg(inactive_hover_bg).text_color(hover_text)
                     }
                 })
                 .drag_over::<DraggedTag>(move |s, _, _, _| {
@@ -221,9 +219,7 @@ pub fn render_sidebar<V: 'static>(
                             if is_active {
                                 s.bg(tag_hover_bg)
                             } else {
-                                s.w(px(55.0))
-                                    .bg(inactive_hover_bg)
-                                    .text_color(hover_text)
+                                s.w(px(55.0)).bg(inactive_hover_bg).text_color(hover_text)
                             }
                         })
                         .id(ElementId::Name(format!("todo-tab-{}", tag.id).into()))
@@ -289,11 +285,7 @@ pub fn render_sidebar<V: 'static>(
                 .border_l_1()
                 .border_b_1()
                 .border_color(inactive_border)
-                .hover(move |s| {
-                    s.w(px(55.0))
-                        .bg(inactive_hover_bg)
-                        .text_color(drag_accent)
-                })
+                .hover(move |s| s.w(px(55.0)).bg(inactive_hover_bg).text_color(drag_accent))
                 .id("todo-add-tag-btn")
                 .on_click(cx.listener(move |this, _, window, cx| {
                     on_add_tag_click(this, window, cx);

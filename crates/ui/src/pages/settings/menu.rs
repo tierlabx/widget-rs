@@ -42,7 +42,17 @@ const MENU_GROUPS: [MenuGroupDef; 3] = [
                 tab: SettingsTab::Appearance,
                 id: "settings-menu-appearance",
                 label: "外观与主题",
-                keywords: &["外观", "主题", "皮肤", "透明", "深色", "浅色", "appearance", "theme", "skin"],
+                keywords: &[
+                    "外观",
+                    "主题",
+                    "皮肤",
+                    "透明",
+                    "深色",
+                    "浅色",
+                    "appearance",
+                    "theme",
+                    "skin",
+                ],
             },
             MenuItemDef {
                 tab: SettingsTab::Logs,
@@ -190,13 +200,26 @@ pub fn render_settings_menu(
             .py(px(4.0))
             .rounded(px(4.0))
             .cursor_pointer()
-            .hover({ let h = t.bg_hover; move |s| s.bg(h) })
+            .hover({
+                let h = t.bg_hover;
+                move |s| s.bg(h)
+            })
             .on_click(toggle_handler)
             .child(
-                div().text_xs().font_weight(FontWeight::BOLD).text_color(t.text_secondary).child(group.title),
+                div()
+                    .text_xs()
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(t.text_secondary)
+                    .child(group.title),
             )
             .child(
-                div().text_color(t.text_muted).child(gpui_component::Icon::new(if is_collapsed { IconName::ChevronRight } else { IconName::ChevronDown })),
+                div()
+                    .text_color(t.text_muted)
+                    .child(gpui_component::Icon::new(if is_collapsed {
+                        IconName::ChevronRight
+                    } else {
+                        IconName::ChevronDown
+                    })),
             );
 
         if is_searching {
@@ -285,7 +308,11 @@ pub fn render_settings_menu(
                 .border_1()
                 .border_color(t.border)
                 .rounded(px(6.0))
-                .child(div().text_color(t.text_secondary).child(gpui_component::Icon::new(IconName::Search)))
+                .child(
+                    div()
+                        .text_color(t.text_secondary)
+                        .child(gpui_component::Icon::new(IconName::Search)),
+                )
                 .child(div().flex_1().when_some(search_input, |d, input| {
                     d.child(Input::new(&input).appearance(false).bordered(false))
                 }))
@@ -352,14 +379,20 @@ fn menu_sub_item(
         .px(px(12.0))
         .py(px(6.0))
         .rounded(px(6.0))
-        .when(active, |d| d.bg(t.accent_soft).border_1().border_color(active_border))
+        .when(active, |d| {
+            d.bg(t.accent_soft).border_1().border_color(active_border)
+        })
         .cursor_pointer()
         .hover(move |s: gpui::StyleRefinement| if !active { s.bg(hover_bg) } else { s })
         .on_click(handler)
         .child(
             div()
                 .text_sm()
-                .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::NORMAL })
+                .font_weight(if active {
+                    FontWeight::SEMIBOLD
+                } else {
+                    FontWeight::NORMAL
+                })
                 .text_color(if active { t.accent } else { t.text_secondary })
                 .child(label),
         )

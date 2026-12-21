@@ -6,9 +6,9 @@ pub fn read_windows_apps_use_dark_theme() -> bool {
     #[cfg(target_os = "windows")]
     {
         let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
-        if let Ok(key) = hkcu.open_subkey(
-            "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-        ) {
+        if let Ok(key) =
+            hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+        {
             if let Ok(val) = key.get_value::<u32, _>("AppsUseLightTheme") {
                 return val == 0;
             }
@@ -108,7 +108,7 @@ pub fn apply_window_surface_mode(hwnd: isize, mode: SurfaceMode, blur_enabled: b
             if !user32.is_null() {
                 let proc = GetProcAddress(
                     user32,
-                    b"SetWindowCompositionAttribute\0".as_ptr(),
+                    windows_sys::core::s!("SetWindowCompositionAttribute"),
                 );
                 if let Some(func) = proc {
                     type SetWcaFn =

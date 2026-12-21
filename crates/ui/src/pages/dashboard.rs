@@ -41,7 +41,11 @@ pub fn render_dashboard_content(
     let total_mem = get_private_memory_usage();
     let mem_str = format!("{:.1} MB", total_mem as f64 / 1024.0 / 1024.0);
     let t = widget_core::theme::active_theme(cx).panel;
-    let btn_bg = if is_edit_mode { t.accent } else { t.accent_soft };
+    let btn_bg = if is_edit_mode {
+        t.accent
+    } else {
+        t.accent_soft
+    };
     let btn_fg = if is_edit_mode {
         t.text_on_accent
     } else {

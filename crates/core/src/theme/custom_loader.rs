@@ -78,7 +78,11 @@ fn apply_override(base: u32, raw: &Option<String>) -> u32 {
     raw.as_deref().and_then(parse_hex_color).unwrap_or(base)
 }
 
-fn merge_variant(mut base: SkinVariant, is_dark_override: Option<bool>, colors: &CustomSkinColors) -> SkinVariant {
+fn merge_variant(
+    mut base: SkinVariant,
+    is_dark_override: Option<bool>,
+    colors: &CustomSkinColors,
+) -> SkinVariant {
     if let Some(dark) = is_dark_override {
         base.is_dark = dark;
     }

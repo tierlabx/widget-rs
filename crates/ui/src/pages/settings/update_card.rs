@@ -117,7 +117,12 @@ pub fn render_update_section(cx: &mut Context<crate::main_window::MainWindow>) -
                                         .text_color(t.accent)
                                         .child(gpui_component::Icon::new(IconName::LoaderCircle)),
                                 )
-                                .child(div().text_sm().text_color(t.text_secondary).child("检查中..."))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(t.text_secondary)
+                                        .child("检查中..."),
+                                )
                                 .into_any_element(),
                             UpdateStatus::Available {
                                 download_url,

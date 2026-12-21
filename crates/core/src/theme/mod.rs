@@ -99,13 +99,15 @@ pub fn apply_theme(cx: &mut App, cfg: &ThemeConfig) {
     let skins = all_skins();
     let active = resolve_theme(cfg, &skins, sys_dark, sys_accent);
 
-    // 1. 同步 gpui_component 明暗模式（驱动输入框光标、文字与滚动条）
+    // 1. 仅在明暗模式实际变更时同步 gpui_component 模式，避免切同明暗皮肤时无谓重载与重置透明底板
     let gpui_mode = if active.panel.is_dark {
         gpui_component::ThemeMode::Dark
     } else {
         gpui_component::ThemeMode::Light
     };
-    gpui_component::Theme::change(gpui_mode, None, cx);
+    if gpui_component::Theme::global(cx).mode != gpui_mode {
+        gpui_component::Theme::change(gpui_mode, None, cx);
+    }
 
     // 2. 透明底板重刷守卫：确保切主题后透明小组件不会被刷出不透明背景块
     gpui_component::Theme::update(cx, |theme| {
