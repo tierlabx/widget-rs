@@ -69,3 +69,14 @@ All proposals must satisfy these non-negotiable architectural constraints:
 | Proposal ID | Name | Directory Link | Current Phase | Key Highlights |
 | :--- | :--- | :--- | :--- | :--- |
 | _None currently._ | | | | |
+
+---
+
+## 5. Released Proposals
+
+> Completed and shipped proposals are retained here as Architecture Decision Records (ADRs) for historical context and future maintenance.
+
+| Proposal ID | Name | Directory Link | Current Phase | Key Highlights |
+| :--- | :--- | :--- | :--- | :--- |
+| **PROP-002** | **Screen Translate Widget** | [screen-translate](../../proposals/screen-translate/README.md) | **Released** | NearWord-inspired global hotkey + high-DPI region capture + native Windows WinRT OCR + word highlight + non-activating floating card |
+| **PROP-003** | **Global Theme & Skin System** | [theme-system](../../proposals/theme-system/README.md) | **Released** | 14 built-in skins + true pure-transparent desktop surface (dynamic DWM blur toggle) + dashboard/widget surface split + JS plugin theme passthrough |

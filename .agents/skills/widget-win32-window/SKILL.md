@@ -9,8 +9,9 @@ description: 维护 widget-rs Windows 底层窗口样式、Win+D 桌面常驻、
 
 1. **挂载桌面宿主**：`apply_plugin_window_styles` 与取消置顶时，必须调用 `widget_core::find_desktop_owner_hwnd()`（兼容 `Progman` 与承载 `SHELLDLL_DefView` 的 `WorkerW`）通过 `GWLP_HWNDPARENT` 挂载桌面宿主。
 2. **禁止销毁系统桌面宿主**：移除或卸载插件窗口记录时（如 `WindowManager::remove_widget_window`、`destroy_plugin_window`），**严禁**对 `owner_hwnd` 调用 `DestroyWindow`。
-3. **Z 序联动隔离**：`plugin_wnd_proc` 处理 `WM_WINDOWPOSCHANGING` 时，**禁止**一刀切屏蔽所有 `!self_active` 的 Z 序变更（会破坏 `Win+D` 时系统随桌面抬升小组件）；必须经过 `should_block_sibling_zorder_change` 仅拦截前台/激活窗口为本进程其他小组件的情况。修改后务必验证 [crates/app/src/window/platform/tests.rs](../../../crates/app/src/window/platform/tests.rs) 7 项单元测试全部通过。
-4. **置顶切换标准**：统一调用 `widget_core::set_window_always_on_top(hwnd, is_top)`（底层为 `HWND_TOPMOST` / `HWND_NOTOPMOST`），**严禁使用 `HWND_BOTTOM`**。
+3. **Z 序联动隔离**：`plugin_wnd_proc` 处理 `WM_WINDOWPOSCHANGING` 时，**禁止**一刀切屏蔽所有 `!self_active` 的 Z 序变更（会破坏 `Win+D` 时系统随桌面抬升小组件）；必须经过 `should_block_sibling_zorder_change` 仅拦截前台/激活窗口为本进程其他小组件的情况。修改后务必验证 [crates/app/src/window/platform/tests.rs](../../../crates/app/src/window/platform/tests.rs) 全部单元测试通过。
+4. **Owned 窗口安全沉降（`SWP_NOOWNERZORDER` 必选）**：对已挂载桌面宿主的非置顶小组件调用 `SetWindowPos` 下沉时，**必须携带 `SWP_NOOWNERZORDER`**，严禁触发 Win32 `ZOrderByOwner` 联动拉起桌面宿主及兄弟组；前台切换钩子（`zorder.rs`）向下扫描普通应用锚点时遇桌面宿主必须立即截断，过滤 `IsIconic`（最小化）、`DWMWA_CLOAKED` 与零面积窗口，且对已位于最底层普通应用之下的小组件跳过重排。初始化与取消置顶统一使用 `widget_core::find_non_topmost_anchor_above_desktop`，严禁无普通窗时回退传 `HWND_NOTOPMOST` 拉回顶层。
+5. **置顶切换标准**：统一调用 `widget_core::set_window_always_on_top(hwnd, is_top)`（底层为 `HWND_TOPMOST` / `HWND_NOTOPMOST`），**严禁使用 `HWND_BOTTOM`**。
 
 ## 2. 透明与亚克力磨砂通道
 

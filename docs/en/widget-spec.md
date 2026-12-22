@@ -46,14 +46,15 @@ Plugins providing an independent settings dialog must maintain visual coherence:
 
 ### 2.5 Core Win32 Window Behaviors
 
-#### 1. Win+D Desktop Pinning & Focus Isolation
-- **Mechanism**: Normal widgets mount to `Progman` via `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman)`. When `Win+D` is pressed, widgets stay anchored to the desktop wallpaper rather than minimizing.
-- **Anti-Chaining**: In Win32, sibling windows owned by `Progman` form a Z-order group. Activating one widget normally brings all sibling widgets forward. We intercept `WM_WINDOWPOSCHANGING` in `plugin_wnd_proc` and append `SWP_NOZORDER` to passive activations, keeping widget focus 100% independent.
+#### 1. Win+D Desktop Pinning, Focus Isolation & Safe Z-Order Sinking
+- **Mechanism**: Normal widgets mount to the desktop host resolved by `widget_core::find_desktop_owner_hwnd()` (supporting both `Progman` and `WorkerW` hosting `SHELLDLL_DefView`) via `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_owner)`. When `Win+D` is pressed, widgets stay anchored to the desktop wallpaper rather than minimizing.
+- **Anti-Chaining**: In Win32, sibling windows owned by the desktop host form a Z-order group. Activating one widget normally brings all sibling widgets forward. We intercept `WM_WINDOWPOSCHANGING` in `plugin_wnd_proc` via `should_block_sibling_zorder_change` and append `SWP_NOZORDER` only when a sibling widget is active/foreground, keeping widget focus 100% independent without blocking `Win+D`.
+- **Safe Sinking on App Switch**: Any `SetWindowPos` that sinks an owned non-topmost widget **must include `SWP_NOOWNERZORDER`** so Win32's `ZOrderByOwner` does not pull the desktop host or sibling group to the front. Foreground-hook anchor scanning stops at the desktop host, ignores minimized (`IsIconic`), DWM-cloaked, and zero-area windows, skips widgets already resting in the desktop layer, and never uses `HWND_BOTTOM` or falls back to `HWND_NOTOPMOST` as a sink target.
 
 #### 2. Always-on-Top Root Cause & Solution
 - **Issue 1: Widget still occluded by foreground apps**:
-  - *Root Cause*: Win32 rule: *"A non-topmost window cannot own a topmost window."* Because `Progman` is a bottom-layer non-topmost window, an owned widget cannot rise above regular foreground windows.
-  - *Solution*: When calling `widget_core::set_window_always_on_top(hwnd, true)`, we first unhook `Progman` (`GWLP_HWNDPARENT = 0`) before applying `HWND_TOPMOST`. Canceling unsets top-most and re-mounts to `Progman`.
+  - *Root Cause*: Win32 rule: *"A non-topmost window cannot own a topmost window."* Because the desktop host is a bottom-layer non-topmost window, an owned widget cannot rise above regular foreground windows.
+  - *Solution*: When calling `widget_core::set_window_always_on_top(hwnd, true)`, we first unhook the desktop host (`GWLP_HWNDPARENT = 0`) before applying `HWND_TOPMOST`. Canceling unsets top-most, re-mounts to `find_desktop_owner_hwnd()`, and sinks cleanly via `find_non_topmost_anchor_above_desktop` with `SWP_NOOWNERZORDER`.
 - **Issue 2: Topmost toggle requires a second click to bring forward**:
   - *Root Cause*: When clicking "Always on Top" in the dashboard, the widget is not active, and `WM_WINDOWPOSCHANGING` misinterprets the activation as group chaining, appending `SWP_NOZORDER`.
   - *Solution*: We introduce an atomic `ALLOW_EXPLICIT_ZORDER` flag and invoke `BringWindowToTop(hwnd)` to immediately elevate the window.

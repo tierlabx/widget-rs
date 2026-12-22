@@ -27,12 +27,14 @@
 - **Native Window Dragging**: Invokes GPUI's `start_window_drag()` directly from the container's drag handle.
 
 ### 2.3 Win32 Desktop Persistence & Z-Order Coordination
-- **Win+D Desktop Pinning (Progman Mounting)**:
-  Widgets are mounted to system `Progman` via `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, progman_hwnd)` as owned desktop windows. When a user presses `Win+D` (Show Desktop), widgets remain visible on the wallpaper.
+- **Win+D Desktop Pinning (`Progman` / `WorkerW` Mounting)**:
+  Widgets are mounted to the desktop host returned by `widget_core::find_desktop_owner_hwnd()` (supporting both `Progman` and `WorkerW` containing `SHELLDLL_DefView`) via `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_owner)` as owned desktop windows. When a user presses `Win+D` (Show Desktop), widgets remain visible on the wallpaper.
 - **Focus Isolation & Anti-Chaining**:
-  In Windows, sibling windows belonging to `Progman` default to collective Z-order chaining (activating one pulls all siblings to the front). In the custom `plugin_wnd_proc` handling `WM_WINDOWPOSCHANGING`, we intercept passive activations for sibling windows and append `SWP_NOZORDER`, ensuring each widget's focus is 100% independent.
+  In Windows, sibling windows owned by the desktop host default to collective Z-order chaining (activating one pulls all siblings to the front). In the custom `plugin_wnd_proc` handling `WM_WINDOWPOSCHANGING`, `should_block_sibling_zorder_change` appends `SWP_NOZORDER` only when another registered sibling widget is foreground/active, keeping focus 100% independent without breaking `Win+D`.
+- **Safe Sinking on Foreground Switch**:
+  A global `EVENT_SYSTEM_FOREGROUND` hook keeps non-topmost widgets anchored below normal apps. Anchor scanning terminates at the desktop host, ignores minimized (`IsIconic`), DWM-cloaked, and zero-area windows, skips widgets already below the lowest normal app, and always passes `SWP_NOOWNERZORDER` to `SetWindowPos` so Win32 never drags the desktop owner group to the top.
 - **Always-on-Top Unhooking Mechanism**:
-  Win32 strictly enforces: *"A non-topmost window cannot own a topmost window."* To make a widget always-on-top, it must first be unhooked from `Progman` via `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0)` before applying `HWND_TOPMOST`. When unsetting top-most, `HWND_NOTOPMOST` is applied and the widget is re-mounted to `Progman`.
+  Win32 strictly enforces: *"A non-topmost window cannot own a topmost window."* To make a widget always-on-top, it must first be unhooked from the desktop host via `SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0)` before applying `HWND_TOPMOST`. When unsetting top-most, `HWND_NOTOPMOST` is applied, the widget is re-mounted to `find_desktop_owner_hwnd()`, and it is sunk below normal apps with `SWP_NOOWNERZORDER`.
 - **Explicit Z-Order Dispatch**:
   An `ALLOW_EXPLICIT_ZORDER` atomic flag prevents intentional top-most promotions from being misidentified as passive group linkages, while `BringWindowToTop(hwnd)` immediately promotes the window to the front without requiring a secondary click.
 
