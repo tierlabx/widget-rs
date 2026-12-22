@@ -69,7 +69,7 @@ docs/proposals/<plugin-slug>/
 
 | 提案编号 | 组件名称 | 目录链接 | 当前阶段 | 核心特色 |
 | :--- | :--- | :--- | :--- | :--- |
-| _暂无进行中的提案_ | | | | |
+| **PROP-004** | **插件系统 V2：控制面板统一设置中心与 JS 沙箱升级** | [plugin-system-v2](./plugin-system-v2/README.md) | **Review / RFC** | 移除首页独立设置弹窗、有设置的小组件自动注册到控制面板「设置 → 小组件」；JS 插件 Schema 自动设置页 + `get_theme`/`write_config` SDK + 权限沙箱加固 |
 
 ---
 
