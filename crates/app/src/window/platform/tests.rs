@@ -200,3 +200,56 @@ fn resolve_next_wnd_proc_blocks_self_recursion() {
         Some(orig_proc)
     );
 }
+
+#[test]
+fn plan_sink_widgets_skips_when_all_widgets_already_below_lowest_app() {
+    use super::zorder::{plan_sink_widgets, ZOrderNode};
+
+    let nodes = [
+        ZOrderNode::NormalApp(EXTERNAL_APP),
+        ZOrderNode::NormalApp(0x3002),
+        ZOrderNode::NonTopmostWidget(WIDGET_A),
+        ZOrderNode::NonTopmostWidget(WIDGET_B),
+    ];
+    assert_eq!(plan_sink_widgets(&nodes, &[WIDGET_A, WIDGET_B]), None);
+}
+
+#[test]
+fn plan_sink_widgets_only_sinks_widgets_above_lowest_app() {
+    use super::zorder::{plan_sink_widgets, ZOrderNode};
+
+    // WIDGET_A 夹在两个普通应用之间，WIDGET_B 已经在最底层应用之下
+    let nodes = [
+        ZOrderNode::NormalApp(EXTERNAL_APP),
+        ZOrderNode::NonTopmostWidget(WIDGET_A),
+        ZOrderNode::NormalApp(0x3002),
+        ZOrderNode::NonTopmostWidget(WIDGET_B),
+    ];
+    assert_eq!(
+        plan_sink_widgets(&nodes, &[WIDGET_A, WIDGET_B]),
+        Some((0x3002, vec![WIDGET_A]))
+    );
+}
+
+#[test]
+fn plan_sink_widgets_sinks_widget_floating_above_foreground_app() {
+    use super::zorder::{plan_sink_widgets, ZOrderNode};
+
+    // WIDGET_A 浮在 fg 之上（未出现在 fg 往下的链表中），WIDGET_B 已在 fg 之下
+    let nodes = [
+        ZOrderNode::NormalApp(EXTERNAL_APP),
+        ZOrderNode::NonTopmostWidget(WIDGET_B),
+    ];
+    assert_eq!(
+        plan_sink_widgets(&nodes, &[WIDGET_A, WIDGET_B]),
+        Some((EXTERNAL_APP, vec![WIDGET_A]))
+    );
+}
+
+#[test]
+fn plan_sink_widgets_returns_none_without_normal_app() {
+    use super::zorder::{plan_sink_widgets, ZOrderNode};
+
+    let nodes = [ZOrderNode::NonTopmostWidget(WIDGET_A)];
+    assert_eq!(plan_sink_widgets(&nodes, &[WIDGET_A]), None);
+}

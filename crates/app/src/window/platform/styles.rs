@@ -126,7 +126,7 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
 
         if !want_topmost {
             use windows_sys::Win32::UI::WindowsAndMessaging::{
-                GetWindow, GW_HWNDPREV, HWND_NOTOPMOST, SWP_NOACTIVATE,
+                HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOOWNERZORDER,
             };
             widget_core::ALLOW_EXPLICIT_ZORDER.store(true, std::sync::atomic::Ordering::SeqCst);
             // 先显式撤除 GPUI WindowKind::PopUp 可能自带的 WS_EX_TOPMOST
@@ -137,30 +137,29 @@ pub fn apply_plugin_window_styles(hwnd: isize, id: &str, config: Option<&AppConf
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
             );
             if desktop_owner != 0 {
                 use windows_sys::Win32::UI::WindowsAndMessaging::GWLP_HWNDPARENT;
                 SetWindowLongPtrW(hwnd_ptr, GWLP_HWNDPARENT, desktop_owner);
-                // 放在桌面宿主前一个普通窗口之后（紧贴桌面之上、所有应用之下），绝不使用 HWND_BOTTOM
-                let above_desktop = GetWindow(
-                    desktop_owner as windows_sys::Win32::Foundation::HWND,
-                    GW_HWNDPREV,
-                );
-                let insert_after = if !above_desktop.is_null() && above_desktop != hwnd_ptr {
-                    above_desktop
-                } else {
-                    HWND_NOTOPMOST
-                };
-                SetWindowPos(
-                    hwnd_ptr,
-                    insert_after,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-                );
+                // 放在桌面宿主上方紧贴的非 Topmost 窗口之后（所有应用之下、桌面之上），绝不使用 HWND_BOTTOM
+                if let Some(insert_after) =
+                    widget_core::find_non_topmost_anchor_above_desktop(desktop_owner, hwnd)
+                {
+                    SetWindowPos(
+                        hwnd_ptr,
+                        insert_after as windows_sys::Win32::Foundation::HWND,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE
+                            | SWP_NOSIZE
+                            | SWP_NOACTIVATE
+                            | SWP_NOOWNERZORDER
+                            | SWP_FRAMECHANGED,
+                    );
+                }
             }
             widget_core::ALLOW_EXPLICIT_ZORDER.store(false, std::sync::atomic::Ordering::SeqCst);
         }

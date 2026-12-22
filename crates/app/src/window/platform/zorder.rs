@@ -1,12 +1,13 @@
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::sync::Once;
 
-use windows_sys::Win32::Foundation::HWND;
+use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetWindow, GetWindowLongW, IsWindow, IsWindowVisible, SetWindowPos, GWL_EXSTYLE,
-    GWL_STYLE, GW_HWNDNEXT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WS_CHILD, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST,
+    GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect, IsIconic, IsWindow, IsWindowVisible,
+    SetWindowPos, GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
 use super::windows::WND_PROCS;
@@ -29,6 +30,56 @@ impl ExplicitZOrderGuard {
 impl Drop for ExplicitZOrderGuard {
     fn drop(&mut self) {
         widget_core::ALLOW_EXPLICIT_ZORDER.store(false, Ordering::SeqCst);
+    }
+}
+
+/// 从前台窗口到桌面宿主之间的 Z 序节点（按从顶到底顺序排列，已在桌面宿主处截断）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ZOrderNode {
+    /// 可见、未最小化、非 Topmost 的普通外部应用窗口
+    NormalApp(isize),
+    /// 本进程注册的非置顶桌面小组件
+    NonTopmostWidget(isize),
+}
+
+/// 根据桌面宿主之上的 Z 序快照，计算需要下沉的非置顶小组件及目标锚点。
+///
+/// 仅下沉当前位于最底层普通应用 `anchor` 之上（或尚未处于 `anchor` 与桌面宿主之间）的小组件；
+/// 若所有非置顶小组件已经在桌面层，返回 `None` 以避免无意义的 `SetWindowPos` 引发闪烁或 Owner 联动。
+pub(crate) fn plan_sink_widgets(
+    nodes_above_desktop: &[ZOrderNode],
+    all_non_topmost_widgets: &[isize],
+) -> Option<(isize, Vec<isize>)> {
+    let mut last_app_idx: Option<usize> = None;
+    for (idx, node) in nodes_above_desktop.iter().enumerate() {
+        if matches!(node, ZOrderNode::NormalApp(_)) {
+            last_app_idx = Some(idx);
+        }
+    }
+    let anchor_idx = last_app_idx?;
+    let anchor = match nodes_above_desktop[anchor_idx] {
+        ZOrderNode::NormalApp(h) => h,
+        ZOrderNode::NonTopmostWidget(_) => return None,
+    };
+
+    let already_below: HashSet<isize> = nodes_above_desktop[anchor_idx + 1..]
+        .iter()
+        .filter_map(|node| match *node {
+            ZOrderNode::NonTopmostWidget(h) => Some(h),
+            ZOrderNode::NormalApp(_) => None,
+        })
+        .collect();
+
+    let to_sink: Vec<isize> = all_non_topmost_widgets
+        .iter()
+        .copied()
+        .filter(|h| *h != anchor && !already_below.contains(h))
+        .collect();
+
+    if to_sink.is_empty() {
+        None
+    } else {
+        Some((anchor, to_sink))
     }
 }
 
@@ -68,17 +119,33 @@ type SetWinEventHookFn = unsafe extern "system" fn(
 
 static HOOK_INIT: Once = Once::new();
 
-fn is_desktop_or_shell_window(hwnd: HWND) -> bool {
+fn window_class_name(hwnd: HWND) -> String {
     let mut buf = [0u16; 64];
     let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
     if len <= 0 {
-        return false;
+        return String::new();
     }
-    let name = String::from_utf16_lossy(&buf[..len as usize]);
-    matches!(
-        name.as_str(),
-        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
-    )
+    String::from_utf16_lossy(&buf[..len as usize])
+}
+
+fn is_desktop_host_class(name: &str) -> bool {
+    matches!(name, "Progman" | "WorkerW")
+}
+
+fn is_shell_tray_class(name: &str) -> bool {
+    matches!(name, "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
+}
+
+fn is_desktop_or_shell_window(hwnd: HWND) -> bool {
+    let name = window_class_name(hwnd);
+    is_desktop_host_class(&name) || is_shell_tray_class(&name)
+}
+
+fn has_non_empty_rect(hwnd: HWND) -> bool {
+    let mut rect: RECT = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetWindowRect(hwnd, &mut rect) != 0 && rect.right > rect.left && rect.bottom > rect.top
+    }
 }
 
 fn is_registered_widget(hwnd_val: isize) -> bool {
@@ -100,64 +167,99 @@ pub fn sink_non_topmost_widgets_behind(fg_hwnd: isize) {
     let fg = fg_hwnd as HWND;
     unsafe {
         if IsWindow(fg) == 0
+            || IsWindowVisible(fg) == 0
+            || IsIconic(fg) != 0
+            || is_cloaked(fg)
             || is_desktop_or_shell_window(fg)
             || is_registered_widget(fg_hwnd)
             || is_topmost_hwnd(fg)
+            || !has_non_empty_rect(fg)
         {
             return;
         }
 
-        // 沿 Z 序向下找到最底层的可见普通外部应用窗口，避免小组件夹在两个应用中间
-        let mut anchor = fg;
+        let non_topmost_widgets: Vec<isize> = WND_PROCS
+            .get()
+            .and_then(|p| p.read().ok())
+            .map(|g| {
+                g.keys()
+                    .copied()
+                    .filter(|&w_val| {
+                        let w = w_val as HWND;
+                        w_val != fg_hwnd
+                            && IsWindow(w) != 0
+                            && IsWindowVisible(w) != 0
+                            && !is_topmost_hwnd(w)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if non_topmost_widgets.is_empty() {
+            return;
+        }
+
+        let desktop_owner = widget_core::find_desktop_owner_hwnd();
+        let mut nodes = vec![ZOrderNode::NormalApp(fg_hwnd)];
+
+        // 沿 Z 序向下扫描直到桌面宿主即刻停止，严禁越过桌面选中底层/最小化窗口
         let mut cursor = GetWindow(fg, GW_HWNDNEXT);
         let mut steps = 0usize;
         while !cursor.is_null() && steps < 256 {
             steps += 1;
             let c_val = cursor as isize;
-            if IsWindowVisible(cursor) != 0
-                && !is_cloaked(cursor)
-                && !is_desktop_or_shell_window(cursor)
-                && !is_registered_widget(c_val)
-                && !is_topmost_hwnd(cursor)
-            {
-                let style = GetWindowLongW(cursor, GWL_STYLE) as u32;
-                let ex_style = GetWindowLongW(cursor, GWL_EXSTYLE) as u32;
-                if (style & WS_CHILD) == 0 && (ex_style & WS_EX_TOOLWINDOW) == 0 {
-                    anchor = cursor;
+            if c_val == desktop_owner {
+                break;
+            }
+            let cls = window_class_name(cursor);
+            if is_desktop_host_class(&cls) {
+                if IsWindowVisible(cursor) != 0 {
+                    break;
+                }
+                cursor = GetWindow(cursor, GW_HWNDNEXT);
+                continue;
+            }
+            if is_shell_tray_class(&cls) {
+                cursor = GetWindow(cursor, GW_HWNDNEXT);
+                continue;
+            }
+
+            if IsWindowVisible(cursor) != 0 && !is_topmost_hwnd(cursor) {
+                if is_registered_widget(c_val) {
+                    nodes.push(ZOrderNode::NonTopmostWidget(c_val));
+                } else if IsIconic(cursor) == 0 && !is_cloaked(cursor) && has_non_empty_rect(cursor)
+                {
+                    let style = GetWindowLongW(cursor, GWL_STYLE) as u32;
+                    let ex_style = GetWindowLongW(cursor, GWL_EXSTYLE) as u32;
+                    if (style & WS_CHILD) == 0 && (ex_style & WS_EX_TOOLWINDOW) == 0 {
+                        nodes.push(ZOrderNode::NormalApp(c_val));
+                    }
                 }
             }
             cursor = GetWindow(cursor, GW_HWNDNEXT);
         }
 
-        let widgets: Vec<isize> = WND_PROCS
-            .get()
-            .and_then(|p| p.read().ok())
-            .map(|g| g.keys().copied().collect())
-            .unwrap_or_default();
-        if widgets.is_empty() {
+        let Some((anchor, to_sink)) = plan_sink_widgets(&nodes, &non_topmost_widgets) else {
             return;
-        }
+        };
 
         let _zorder_guard = ExplicitZOrderGuard::acquire();
-        for w_val in widgets {
+        let mut insert_after = anchor as HWND;
+        for w_val in to_sink {
             let w = w_val as HWND;
-            if w_val == fg_hwnd
-                || w == anchor
-                || IsWindow(w) == 0
-                || IsWindowVisible(w) == 0
-                || is_topmost_hwnd(w)
-            {
+            if IsWindow(w) == 0 || IsWindowVisible(w) == 0 || is_topmost_hwnd(w) {
                 continue;
             }
+            // 必须携带 SWP_NOOWNERZORDER，防止修改 Owned 窗口 Z 序时联动拉起桌面宿主及兄弟组
             SetWindowPos(
                 w,
-                anchor,
+                insert_after,
                 0,
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
             );
+            insert_after = w;
         }
     }
 }

@@ -148,6 +148,45 @@ pub fn find_desktop_owner_hwnd() -> isize {
     }
 }
 
+/// 查找紧贴桌面宿主（`Progman`/`WorkerW`）上方、用于沉降非置顶小组件的非 Topmost 锚点窗口。
+///
+/// 沿 `GW_HWNDPREV` 向上跳过自身、不可见窗口与 Topmost 窗口，避免误将小组件插到 Topmost 层或回退到
+/// `HWND_NOTOPMOST`（会把窗口拉到所有普通软件的最顶层）。若桌面之上没有任何普通窗口，返回 `None`。
+#[cfg(target_os = "windows")]
+pub fn find_non_topmost_anchor_above_desktop(
+    desktop_owner: isize,
+    self_hwnd: isize,
+) -> Option<isize> {
+    if desktop_owner == 0 {
+        return None;
+    }
+    unsafe {
+        use windows_sys::Win32::Foundation::HWND;
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            GetWindow, GetWindowLongW, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_HWNDPREV,
+            WS_EX_TOPMOST,
+        };
+
+        let mut cursor = GetWindow(desktop_owner as HWND, GW_HWNDPREV);
+        let mut steps = 0usize;
+        while !cursor.is_null() && steps < 64 {
+            steps += 1;
+            let c_val = cursor as isize;
+            let ex_style = GetWindowLongW(cursor, GWL_EXSTYLE) as u32;
+            let is_topmost = (ex_style & WS_EX_TOPMOST) != 0;
+            if is_topmost {
+                // 已越过非置顶层进入 Topmost 层，停止查找
+                break;
+            }
+            if c_val != self_hwnd && IsWindowVisible(cursor) != 0 && IsIconic(cursor) == 0 {
+                return Some(c_val);
+            }
+            cursor = GetWindow(cursor, GW_HWNDPREV);
+        }
+        None
+    }
+}
+
 /// 设置或取消窗口的系统级置顶状态（Always on Top）
 ///
 /// 遵循 Win32 窗口体系规范：
@@ -162,9 +201,11 @@ pub fn set_window_always_on_top(hwnd: isize, always_on_top: bool) {
     unsafe {
         use windows_sys::Win32::UI::WindowsAndMessaging::{
             BringWindowToTop, SetWindowLongPtrW, SetWindowPos, GWLP_HWNDPARENT, HWND_NOTOPMOST,
-            HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+            HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
+            SWP_NOSIZE, SWP_SHOWWINDOW,
         };
 
+        let hwnd_val = hwnd;
         let hwnd = hwnd as windows_sys::Win32::Foundation::HWND;
 
         // 显式允许本次 Z 序变更，避免窗口过程拦截
@@ -196,32 +237,30 @@ pub fn set_window_always_on_top(hwnd: isize, always_on_top: bool) {
                 0,
                 0,
                 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
             );
 
             // 2. 重新挂载到桌面宿主窗口（恢复 Win+D 桌面常驻能力）并下沉到普通应用之后
             let desktop_owner = find_desktop_owner_hwnd();
             if desktop_owner != 0 {
-                use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindow, GW_HWNDPREV};
                 SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, desktop_owner);
-                let above_desktop = GetWindow(
-                    desktop_owner as windows_sys::Win32::Foundation::HWND,
-                    GW_HWNDPREV,
-                );
-                let insert_after = if !above_desktop.is_null() && above_desktop != hwnd {
-                    above_desktop
-                } else {
-                    HWND_NOTOPMOST
-                };
-                SetWindowPos(
-                    hwnd,
-                    insert_after,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
-                );
+                if let Some(insert_after) =
+                    find_non_topmost_anchor_above_desktop(desktop_owner, hwnd_val)
+                {
+                    SetWindowPos(
+                        hwnd,
+                        insert_after as windows_sys::Win32::Foundation::HWND,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE
+                            | SWP_NOSIZE
+                            | SWP_NOACTIVATE
+                            | SWP_NOOWNERZORDER
+                            | SWP_FRAMECHANGED,
+                    );
+                }
             }
         }
 
