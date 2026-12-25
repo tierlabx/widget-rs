@@ -1,31 +1,41 @@
-use crate::config::ScreenTranslateConfig;
-use crate::dict::resolve_dict_path;
+use crate::config::{ScreenTranslateConfig, HIGHLIGHT_COLOR_PRESETS};
+use crate::dict_installer;
 use crate::ocr::available_ocr_languages;
-use crate::settings_view_widgets::{cycle_row, input_field, toggle_row};
+use crate::ocr_assets;
+use crate::settings_data_section::render_data_and_export_sections;
+use crate::settings_ocr_section::render_ocr_section;
+use crate::settings_view_widgets::{
+    cycle_row, highlight_color_picker, hotkey_recorder_row, toggle_row,
+};
 use gpui::*;
 use gpui_component::input::InputState;
 use widget_core::{settings_card, settings_page_header, settings_section_header};
 
-const HOTKEY_PRESETS: &[(&[&str], &str)] = &[
-    (&["Alt"], "D"),
-    (&["Alt"], "Q"),
-    (&["Ctrl", "Shift"], "D"),
-    (&["Ctrl", "Shift"], "T"),
-];
-
 pub struct TranslateSettingsView {
-    config: ScreenTranslateConfig,
-    ocr_languages: Vec<String>,
-    dict_path_input: Entity<InputState>,
-    ai_url_input: Entity<InputState>,
-    ai_model_input: Entity<InputState>,
-    ai_key_input: Entity<InputState>,
-    saved_notice: Option<String>,
+    pub(crate) config: ScreenTranslateConfig,
+    pub(crate) ocr_languages: Vec<String>,
+    pub(crate) highlight_color_input: Entity<InputState>,
+    pub(crate) dict_path_input: Entity<InputState>,
+    pub(crate) ai_url_input: Entity<InputState>,
+    pub(crate) ai_model_input: Entity<InputState>,
+    pub(crate) ai_vision_model_input: Entity<InputState>,
+    pub(crate) ai_key_input: Entity<InputState>,
+    pub(crate) recording_hotkey: bool,
+    pub(crate) hotkey_focus: FocusHandle,
+    pub(crate) export_starred_only: bool,
+    pub(crate) export_notice: Option<String>,
+    pub(crate) saved_notice: Option<String>,
+    pub(crate) polling_downloads: bool,
 }
 
 impl TranslateSettingsView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let config = ScreenTranslateConfig::load_from_app(cx);
+        let highlight_color_input = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder("#fde047");
+            s.set_value(&config.highlight_color, window, cx);
+            s
+        });
         let dict_path_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx).placeholder("留空默认读取数据目录下 dict.db");
             s.set_value(&config.dict_db_path, window, cx);
@@ -41,31 +51,37 @@ impl TranslateSettingsView {
             s.set_value(&config.ai_model, window, cx);
             s
         });
+        let ai_vision_model_input = cx.new(|cx| {
+            let mut s = InputState::new(window, cx).placeholder("留空默认复用文本模型");
+            s.set_value(&config.ai_vision_model, window, cx);
+            s
+        });
         let ai_key_input = cx.new(|cx| {
             let mut s = InputState::new(window, cx).placeholder("sk-...（本地 Ollama 可留空）");
             s.set_value(&config.ai_api_key, window, cx);
             s
         });
 
-        Self {
+        let mut this = Self {
             config,
             ocr_languages: available_ocr_languages(),
+            highlight_color_input,
             dict_path_input,
             ai_url_input,
             ai_model_input,
+            ai_vision_model_input,
             ai_key_input,
+            recording_hotkey: false,
+            hotkey_focus: cx.focus_handle(),
+            export_starred_only: false,
+            export_notice: None,
             saved_notice: None,
+            polling_downloads: false,
+        };
+        if ocr_assets::is_paddle_downloading() || dict_installer::is_dict_downloading() {
+            this.ensure_download_poll(cx);
         }
-    }
-
-    fn save_and_apply(&mut self, cx: &mut Context<Self>) {
-        self.config.dict_db_path = self.dict_path_input.read(cx).value().trim().to_string();
-        self.config.ai_base_url = self.ai_url_input.read(cx).value().trim().to_string();
-        self.config.ai_model = self.ai_model_input.read(cx).value().trim().to_string();
-        self.config.ai_api_key = self.ai_key_input.read(cx).value().trim().to_string();
-        self.config.save_to_app(cx);
-        crate::reload_hotkey(cx);
-        self.saved_notice = Some("配置已保存并生效".to_string());
+        this
     }
 }
 
@@ -73,21 +89,6 @@ impl Render for TranslateSettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = widget_core::theme::active_theme(cx).panel;
         let accent_hover = widget_core::theme::with_alpha(t.accent, 0.86);
-        let dict_path = resolve_dict_path(&self.config.dict_db_path);
-        let dict_status = if dict_path.is_file() {
-            format!("本地词典已就绪：{}", dict_path.display())
-        } else {
-            "未配置本地 dict.db 时将自动使用免费在线双语快译 + 本地缓存".to_string()
-        };
-        let lang_options: Vec<String> = std::iter::once("auto".to_string())
-            .chain(self.ocr_languages.iter().cloned())
-            .collect();
-        let current_lang = self.config.ocr_language.clone();
-        let preset_label = match self.config.capture_preset.as_str() {
-            "compact" => "紧凑 (480x140)",
-            "wide" => "宽语境 (800x220)",
-            _ => "标准 (640x180)",
-        };
         let hotkey_label = self.config.hotkey_label();
 
         div()
@@ -97,9 +98,9 @@ impl Render for TranslateSettingsView {
             .gap(px(14.0))
             .child(settings_page_header(
                 "屏幕查词",
-                "配置全局热键、2x 高清 OCR 语言包与离线/AI 语境词典",
+                "切换 OCR 引擎（WinRT / PaddleOCR / AI 视觉）、管理离线词典、录制自由热键与导出 Anki",
             ))
-            .child(settings_section_header("热键与浮层行为"))
+            .child(settings_section_header("热键与浮层外观"))
             .child(
                 settings_card()
                     .child(toggle_row(
@@ -115,26 +116,10 @@ impl Render for TranslateSettingsView {
                         },
                         cx,
                     ))
-                    .child(cycle_row(
-                        "st-hotkey-cycle",
-                        "切换组合键",
-                        None,
-                        hotkey_label,
-                        true,
-                        |this, cx| {
-                            let cur = this.config.hotkey_label();
-                            let idx = HOTKEY_PRESETS
-                                .iter()
-                                .position(|(m, k)| format!("{}+{k}", m.join("+")) == cur)
-                                .map(|i| (i + 1) % HOTKEY_PRESETS.len())
-                                .unwrap_or(0);
-                            let (mods, key) = HOTKEY_PRESETS[idx];
-                            this.config.hotkey_modifiers =
-                                mods.iter().map(|s| s.to_string()).collect();
-                            this.config.hotkey_key = key.to_string();
-                            this.save_and_apply(cx);
-                            cx.notify();
-                        },
+                    .child(hotkey_recorder_row(
+                        &hotkey_label,
+                        self.recording_hotkey,
+                        &self.hotkey_focus,
                         cx,
                     ))
                     .child(toggle_row(
@@ -163,95 +148,72 @@ impl Render for TranslateSettingsView {
                             cx.notify();
                         },
                         cx,
-                    )),
-            )
-            .child(settings_section_header("OCR 识别引擎（2x 高清增强）"))
-            .child(
-                settings_card()
-                    .child(cycle_row(
-                        "st-ocr-lang-cycle",
-                        "识别语言包",
-                        Some(
-                            if self.ocr_languages.is_empty() {
-                                "未检测到语言包，请在 Windows 设置中添加".to_string()
-                            } else {
-                                format!("已安装：{}", self.ocr_languages.join(", "))
-                            }
-                            .into(),
-                        ),
-                        current_lang,
-                        false,
-                        move |this, cx| {
-                            let idx = lang_options
-                                .iter()
-                                .position(|l| l == &this.config.ocr_language)
-                                .map(|i| (i + 1) % lang_options.len())
-                                .unwrap_or(0);
-                            this.config.ocr_language = lang_options[idx].clone();
-                            this.save_and_apply(cx);
-                            cx.notify();
-                        },
-                        cx,
                     ))
                     .child(cycle_row(
-                        "st-capture-preset",
-                        "截屏范围档位",
+                        "st-popup-font-size",
+                        "浮层字号档位",
                         None,
-                        preset_label,
+                        self.config.popup_font_size_label(),
                         true,
                         |this, cx| {
-                            this.config.capture_preset = match this.config.capture_preset.as_str() {
-                                "compact" => "standard".to_string(),
-                                "standard" => "wide".to_string(),
-                                _ => "compact".to_string(),
-                            };
-                            this.save_and_apply(cx);
-                            cx.notify();
-                        },
-                        cx,
-                    )),
-            )
-            .child(settings_section_header("离线词典与 AI 语境"))
-            .child(
-                settings_card()
-                    .child(
-                        div()
-                            .px(px(20.0))
-                            .py(px(12.0))
-                            .text_xs()
-                            .text_color(t.text_secondary)
-                            .child(dict_status),
-                    )
-                    .child(input_field(
-                        "本地 ECDICT dict.db 路径（可选）",
-                        &self.dict_path_input,
-                        cx,
-                    ))
-                    .child(toggle_row(
-                        "st-ai-enabled",
-                        "启用 AI 语境精译",
-                        "结合 OCR 整行上下文解释词义并翻译整句",
-                        self.config.ai_enabled,
-                        true,
-                        |this, cx| {
-                            this.config.ai_enabled = !this.config.ai_enabled;
+                            this.config.popup_font_size =
+                                match this.config.popup_font_size.as_str() {
+                                    "compact" => "default".to_string(),
+                                    "default" => "large".to_string(),
+                                    _ => "compact".to_string(),
+                                };
                             this.save_and_apply(cx);
                             cx.notify();
                         },
                         cx,
                     ))
-                    .child(input_field(
-                        "OpenAI 兼容接口 Base URL",
-                        &self.ai_url_input,
+                    .child(cycle_row(
+                        "st-popup-position",
+                        "浮层弹出位置偏好",
+                        None,
+                        self.config.popup_position_label(),
+                        true,
+                        |this, cx| {
+                            this.config.popup_position =
+                                match this.config.popup_position.as_str() {
+                                    "auto" => "below".to_string(),
+                                    "below" => "above".to_string(),
+                                    _ => "auto".to_string(),
+                                };
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
                         cx,
                     ))
-                    .child(input_field("模型名称 (Model)", &self.ai_model_input, cx))
-                    .child(input_field(
-                        "API Key（本地 Ollama 可留空）",
-                        &self.ai_key_input,
+                    .child(highlight_color_picker(
+                        &self.config.highlight_color,
+                        self.config.highlight_rgba(),
+                        HIGHLIGHT_COLOR_PRESETS,
+                        &self.highlight_color_input,
+                        |this, hex, window, cx| {
+                            this.config.highlight_color = hex.to_string();
+                            this.highlight_color_input.update(cx, |s, cx| {
+                                s.set_value(hex, window, cx);
+                            });
+                            this.config.save_to_app(cx);
+                            this.saved_notice = Some("高亮颜色已更新".to_string());
+                            cx.notify();
+                        },
                         cx,
                     )),
             )
+            .child(render_ocr_section(&self.config, &self.ocr_languages, cx))
+            .child(render_data_and_export_sections(
+                &self.config,
+                &self.dict_path_input,
+                &self.ai_url_input,
+                &self.ai_model_input,
+                &self.ai_vision_model_input,
+                &self.ai_key_input,
+                self.export_starred_only,
+                self.export_notice.as_deref(),
+                cx,
+            ))
             .child(
                 div()
                     .flex()

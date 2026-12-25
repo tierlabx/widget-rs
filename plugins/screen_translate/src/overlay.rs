@@ -1,6 +1,7 @@
 use crate::overlay_body::render_overlay_body;
-use crate::overlay_win32::apply_no_activate_style;
-use crate::types::{ContextExplain, DictEntry, LoadState};
+use crate::overlay_header::{render_candidate_strip, render_overlay_header};
+use crate::overlay_win32::{apply_no_activate_style, reposition_overlay_window};
+use crate::types::{ContextExplain, DictEntry, LoadState, TermCandidate};
 use gpui::prelude::FluentBuilder;
 use gpui::*;
 use gpui_component::{Icon, IconName};
@@ -8,7 +9,7 @@ use std::time::Duration;
 use widget_core::Rect;
 
 /// 查词浮层的只读渲染快照（Global）
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct LookupOverlaySnapshot {
     pub seq: u64,
     pub visible: bool,
@@ -16,13 +17,53 @@ pub struct LookupOverlaySnapshot {
     pub starred: bool,
     pub word: String,
     pub context_line: String,
+    pub context_paragraph: String,
+    pub source_app: String,
     pub source_badge: String,
+    pub engine_badge: String,
     pub status_notice: Option<String>,
     pub dict_state: LoadState<DictEntry>,
     pub ai_state: LoadState<ContextExplain>,
     pub anchor_phys_rect: Option<Rect>,
     pub highlight_target: bool,
     pub max_width: f32,
+    pub font_scale: f32,
+    pub placed_above: bool,
+    pub pointer_offset_x: f32,
+    pub candidates: Vec<TermCandidate>,
+    pub active_candidate_idx: usize,
+    pub desired_phys_rect: Option<(i32, i32, i32, i32)>,
+    pub desired_logical_size: Option<(f32, f32)>,
+}
+
+impl Default for LookupOverlaySnapshot {
+    fn default() -> Self {
+        Self {
+            seq: 0,
+            visible: false,
+            pinned: false,
+            starred: false,
+            word: String::new(),
+            context_line: String::new(),
+            context_paragraph: String::new(),
+            source_app: String::new(),
+            source_badge: String::new(),
+            engine_badge: String::new(),
+            status_notice: None,
+            dict_state: LoadState::Idle,
+            ai_state: LoadState::Idle,
+            anchor_phys_rect: None,
+            highlight_target: false,
+            max_width: 380.0,
+            font_scale: 1.0,
+            placed_above: false,
+            pointer_offset_x: 40.0,
+            candidates: Vec::new(),
+            active_candidate_idx: 0,
+            desired_phys_rect: None,
+            desired_logical_size: None,
+        }
+    }
 }
 
 impl Global for LookupOverlaySnapshot {}
@@ -30,8 +71,10 @@ impl Global for LookupOverlaySnapshot {}
 pub struct LookupOverlay {
     styled: bool,
     target_phys: (i32, i32, i32, i32),
+    last_logical_size: Option<(f32, f32)>,
     copied_word: bool,
     copied_trans: bool,
+    last_seq: u64,
     _focus: FocusHandle,
 }
 
@@ -40,10 +83,17 @@ impl LookupOverlay {
         Self {
             styled: false,
             target_phys,
+            last_logical_size: None,
             copied_word: false,
             copied_trans: false,
+            last_seq: 0,
             _focus: cx.focus_handle(),
         }
+    }
+
+    pub(crate) fn mark_word_copied(&mut self, cx: &mut Context<Self>) {
+        self.copied_word = true;
+        cx.notify();
     }
 }
 
@@ -62,9 +112,31 @@ impl Render for LookupOverlay {
             return div().id("lookup-overlay-empty").into_any_element();
         }
 
+        // 先同步 GPUI 逻辑视口再调整 Win32 物理窗口，避免异步长高后仍按旧高度裁切
+        if let Some(next_logical) = snap.desired_logical_size {
+            if self.last_logical_size != Some(next_logical) {
+                self.last_logical_size = Some(next_logical);
+                window.resize(size(px(next_logical.0), px(next_logical.1)));
+            }
+        }
+        if let Some(next_phys) = snap.desired_phys_rect {
+            if next_phys != self.target_phys {
+                self.target_phys = next_phys;
+                reposition_overlay_window(window, next_phys);
+            }
+        }
+        if snap.seq != self.last_seq {
+            self.last_seq = snap.seq;
+            self.copied_word = false;
+            self.copied_trans = false;
+        }
+
         let t = widget_core::theme::active_theme(cx).widget;
-        let card_bg = widget_core::theme::with_alpha(t.bg_base, 0.96);
+        let card_bg = widget_core::theme::with_alpha(t.bg_base, 0.97);
         let card_radius = t.shape.radius_widget.min(12.0);
+        let divider_color = widget_core::theme::with_alpha(t.border, 0.55);
+        let hover_bg = t.bg_hover;
+        let fs = snap.font_scale.clamp(0.85, 1.3);
 
         if let Some(notice) = snap.status_notice.clone() {
             return div()
@@ -73,7 +145,7 @@ impl Render for LookupOverlay {
                 .items_center()
                 .justify_between()
                 .size_full()
-                .px(px(12.0))
+                .px(px(14.0))
                 .py(px(10.0))
                 .gap(px(8.0))
                 .rounded(px(card_radius))
@@ -82,7 +154,12 @@ impl Render for LookupOverlay {
                 .border_1()
                 .border_color(t.border)
                 .text_color(t.text_primary)
-                .child(div().text_xs().text_color(t.text_secondary).child(notice))
+                .child(
+                    div()
+                        .text_size(px(12.0 * fs))
+                        .text_color(t.text_secondary)
+                        .child(notice),
+                )
                 .child(
                     div()
                         .id("overlay-notice-close")
@@ -90,7 +167,7 @@ impl Render for LookupOverlay {
                         .rounded(px(4.0))
                         .cursor_pointer()
                         .text_color(t.text_secondary)
-                        .hover(move |s| s.bg(t.bg_hover))
+                        .hover(move |s| s.bg(hover_bg))
                         .on_click(|_, _, cx| crate::close_active_overlay(cx))
                         .child(Icon::new(IconName::Close).size(px(12.0))),
                 )
@@ -106,27 +183,31 @@ impl Render for LookupOverlay {
             (_, LoadState::Ready(d)) => d.translation.clone(),
             _ => snap.word.clone(),
         };
-        let word_for_copy = snap.word.clone();
-        let word_for_speak = snap.word.clone();
-        let word_for_star = snap.word.clone();
-        let body = render_overlay_body(&snap);
 
-        let ctx_text = if !snap.context_line.is_empty() && snap.context_line != snap.word {
-            snap.context_line.clone()
-        } else {
+        let meta_parts: Vec<&str> = [snap.engine_badge.as_str(), snap.source_badge.as_str()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect();
+        let meta_text = if meta_parts.is_empty() {
             "Esc 或点击外部关闭".to_string()
+        } else {
+            meta_parts.join(" · ")
         };
+
+        let header = render_overlay_header(&snap, &phonetic, self.copied_word, &t, fs, cx);
+        let body = render_overlay_body(&snap, &t, fs);
+        let candidate_strip = render_candidate_strip(&snap, &t, fs);
 
         let card = div()
             .id(SharedString::from(format!(
                 "lookup-overlay-card-{}",
                 snap.seq
             )))
-            .relative()
             .flex()
             .flex_col()
             .size_full()
-            .p(px(12.0))
+            .px(px(14.0))
+            .py(px(12.0))
             .gap(px(8.0))
             .rounded(px(card_radius))
             .font_family(t.font_family())
@@ -135,197 +216,42 @@ impl Render for LookupOverlay {
             .border_color(if snap.pinned { t.accent } else { t.border })
             .text_color(t.text_primary)
             .overflow_hidden()
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(1.5))
-                    .bg(widget_core::theme::with_alpha(t.accent, 0.65)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.0))
-                    .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap(px(6.0))
-                            .min_w_0()
-                            .flex_1()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(0xf0f6fc))
-                                    .truncate()
-                                    .child(snap.word.clone()),
-                            )
-                            .when(!phonetic.is_empty(), |el| {
-                                el.child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(rgb(0x8b949e))
-                                        .child(format!("/{phonetic}/")),
-                                )
-                            })
-                            .when(!snap.source_badge.is_empty(), |el| {
-                                el.child(
-                                    div()
-                                        .px(px(5.0))
-                                        .py(px(1.0))
-                                        .rounded(px(4.0))
-                                        .bg(rgba(0x388bfd22))
-                                        .text_xs()
-                                        .text_color(rgb(0x79c0ff))
-                                        .child(snap.source_badge.clone()),
-                                )
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(2.0))
-                            .child(
-                                div()
-                                    .id("overlay-speak-btn")
-                                    .px(px(5.0))
-                                    .py(px(2.0))
-                                    .rounded(px(4.0))
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .text_color(rgb(0x8b949e))
-                                    .hover(|s| s.bg(rgb(0x21262d)).text_color(rgb(0xe6edf3)))
-                                    .on_click(move |_, _, _| {
-                                        crate::tts::speak_word_async(word_for_speak.clone());
-                                    })
-                                    .child("读"),
-                            )
-                            .child(
-                                div()
-                                    .id("overlay-copy-btn")
-                                    .p(px(4.0))
-                                    .rounded(px(4.0))
-                                    .cursor_pointer()
-                                    .text_color(if self.copied_word {
-                                        rgb(0x3fb950)
-                                    } else {
-                                        rgb(0x8b949e)
-                                    })
-                                    .hover(|s| s.bg(rgb(0x21262d)))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.write_to_clipboard(ClipboardItem::new_string(
-                                            word_for_copy.clone(),
-                                        ));
-                                        this.copied_word = true;
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        Icon::new(if self.copied_word {
-                                            IconName::Check
-                                        } else {
-                                            IconName::Copy
-                                        })
-                                        .size(px(13.0)),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .id("overlay-star-btn")
-                                    .p(px(4.0))
-                                    .rounded(px(4.0))
-                                    .cursor_pointer()
-                                    .text_color(if snap.starred {
-                                        rgb(0xe3b341)
-                                    } else {
-                                        rgb(0x8b949e)
-                                    })
-                                    .hover(|s| s.bg(rgb(0x21262d)))
-                                    .on_click(move |_, _, cx| {
-                                        if let Ok(starred) =
-                                            crate::history::toggle_starred_by_word(&word_for_star)
-                                        {
-                                            cx.update_global::<LookupOverlaySnapshot, _>(|s, _| {
-                                                s.starred = starred;
-                                            });
-                                            crate::bump_history_revision(cx);
-                                        }
-                                    })
-                                    .child(Icon::new(IconName::Star).size(px(13.0))),
-                            )
-                            .child(
-                                div()
-                                    .id("overlay-pin-btn")
-                                    .px(px(5.0))
-                                    .py(px(2.0))
-                                    .rounded(px(4.0))
-                                    .cursor_pointer()
-                                    .text_xs()
-                                    .bg(if snap.pinned {
-                                        rgba(0x388bfd33)
-                                    } else {
-                                        rgba(0x00000000)
-                                    })
-                                    .text_color(if snap.pinned {
-                                        rgb(0x79c0ff)
-                                    } else {
-                                        rgb(0x8b949e)
-                                    })
-                                    .hover(|s| s.bg(rgb(0x21262d)))
-                                    .on_click(|_, _, cx| crate::toggle_overlay_pinned(cx))
-                                    .child(if snap.pinned { "已钉" } else { "钉住" }),
-                            )
-                            .child(
-                                div()
-                                    .id("overlay-close-btn")
-                                    .p(px(4.0))
-                                    .rounded(px(4.0))
-                                    .cursor_pointer()
-                                    .text_color(rgb(0x8b949e))
-                                    .hover(|s| s.bg(rgb(0x21262d)).text_color(rgb(0xf85149)))
-                                    .on_click(|_, _, cx| crate::close_active_overlay(cx))
-                                    .child(Icon::new(IconName::Close).size(px(13.0))),
-                            ),
-                    ),
-            )
+            .child(header)
             .child(body)
+            .when_some(candidate_strip, |el, strip| el.child(strip))
             .child(
                 div()
                     .flex()
+                    .flex_shrink_0()
                     .items_center()
                     .justify_between()
-                    .gap(px(6.0))
-                    .pt(px(4.0))
+                    .gap(px(8.0))
+                    .pt(px(6.0))
                     .border_t_1()
-                    .border_color(rgb(0x21262d))
+                    .border_color(divider_color)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_xs()
-                            .text_color(rgb(0x6e7681))
+                            .text_size(px(10.5 * fs))
+                            .text_color(t.text_muted)
                             .truncate()
-                            .child(ctx_text),
+                            .child(meta_text),
                     )
                     .child(
                         div()
                             .id("overlay-copy-trans")
-                            .px(px(5.0))
-                            .py(px(1.0))
+                            .px(px(6.0))
+                            .py(px(1.5))
                             .rounded(px(4.0))
                             .cursor_pointer()
-                            .text_xs()
+                            .text_size(px(11.0))
                             .text_color(if self.copied_trans {
-                                rgb(0x3fb950)
+                                t.success
                             } else {
-                                rgb(0x8b949e)
+                                t.text_secondary
                             })
-                            .hover(|s| s.bg(rgb(0x21262d)))
+                            .hover(move |s| s.bg(hover_bg))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
                                     trans_for_copy.clone(),

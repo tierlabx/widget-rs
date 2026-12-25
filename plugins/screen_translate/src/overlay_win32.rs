@@ -6,9 +6,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, DefWindowProcW, GetWindowLongPtrW, GetWindowLongW, SetWindowLongPtrW,
     SetWindowLongW, SetWindowPos, GWLP_WNDPROC, GWL_EXSTYLE, GWL_STYLE, HWND_TOPMOST,
-    MA_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_SHOWWINDOW, WM_MOUSEACTIVATE,
-    WM_NCCALCSIZE, WM_NCDESTROY, WS_BORDER, WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    MA_NOACTIVATE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    WM_MOUSEACTIVATE, WM_NCCALCSIZE, WM_NCDESTROY, WS_BORDER, WS_CAPTION, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 fn original_procs() -> &'static Mutex<HashMap<isize, isize>> {
@@ -105,6 +105,28 @@ fn apply_overlay_win32_inner(
                     w,
                     h_px,
                     SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+                );
+            }
+        }
+    }
+}
+
+/// 原地调整浮层或高亮框物理坐标与宽高（异步内容到达后平滑自适应高度）
+pub fn reposition_overlay_window(window: &mut Window, target_phys: (i32, i32, i32, i32)) {
+    if let Ok(handle) = window.window_handle() {
+        if let RawWindowHandle::Win32(h) = handle.as_raw() {
+            let hwnd = h.hwnd.get() as HWND;
+            let (x, y, w, h_px) = target_phys;
+            // SAFETY: hwnd 来自当前存活窗口，仅更新位置和尺寸，不抢占焦点或改变 Z 序
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    x,
+                    y,
+                    w,
+                    h_px,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
                 );
             }
         }

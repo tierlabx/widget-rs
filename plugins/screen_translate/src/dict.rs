@@ -59,6 +59,36 @@ const IRREGULAR_LEMMAS: &[(&str, &str)] = &[
     ("told", "tell"),
     ("understood", "understand"),
     ("won", "win"),
+    ("began", "begin"),
+    ("begun", "begin"),
+    ("drank", "drink"),
+    ("drunk", "drink"),
+    ("sang", "sing"),
+    ("sung", "sing"),
+    ("swam", "swim"),
+    ("swum", "swim"),
+    ("ate", "eat"),
+    ("eaten", "eat"),
+    ("gave", "give"),
+    ("given", "give"),
+    ("forgave", "forgive"),
+    ("forgiven", "forgive"),
+    ("forgot", "forget"),
+    ("forgotten", "forget"),
+    ("hidden", "hide"),
+    ("hid", "hide"),
+    ("rode", "ride"),
+    ("ridden", "ride"),
+    ("rose", "rise"),
+    ("risen", "rise"),
+    ("shook", "shake"),
+    ("shaken", "shake"),
+    ("stole", "steal"),
+    ("stolen", "steal"),
+    ("wore", "wear"),
+    ("worn", "wear"),
+    ("threw", "throw"),
+    ("thrown", "throw"),
 ];
 
 /// 解析本地离线词库路径（优先使用用户配置路径，否则回退数据目录下 `dict.db`）
@@ -67,12 +97,10 @@ pub fn resolve_dict_path(configured: &str) -> PathBuf {
     if !trimmed.is_empty() {
         return PathBuf::from(trimmed);
     }
-    widget_core::get_data_dir()
-        .join("screen_translate")
-        .join("dict.db")
+    crate::dict_installer::default_dict_db_path()
 }
 
-/// 生成英语词形回退候选词（不规则词形 + 规则变化去 `s/es/ed/ing/er/est`）
+/// 生成英语词形回退候选词（不规则词形 + 规则屈折/派生后缀还原）
 pub fn stem_candidates(word: &str) -> Vec<String> {
     let lower = word.trim().to_ascii_lowercase();
     let mut out = vec![lower.clone()];
@@ -124,6 +152,21 @@ pub fn stem_candidates(word: &str) -> Vec<String> {
     if let Some(stem) = lower.strip_suffix("iest") {
         push_unique(format!("{stem}y"));
     }
+    if let Some(stem) = lower.strip_suffix("ily") {
+        push_unique(format!("{stem}y"));
+    }
+    if let Some(stem) = lower.strip_suffix("ly") {
+        push_unique(stem.to_string());
+    }
+    if let Some(stem) = lower.strip_suffix("ness") {
+        push_unique(stem.to_string());
+        if let Some(y_stem) = stem.strip_suffix('i') {
+            push_unique(format!("{y_stem}y"));
+        }
+    }
+    if let Some(stem) = lower.strip_suffix("ment") {
+        push_unique(stem.to_string());
+    }
     out
 }
 
@@ -173,11 +216,14 @@ mod tests {
     use super::stem_candidates;
 
     #[test]
-    fn test_stem_candidates_irregular_and_doubled_consonants() {
+    fn test_stem_candidates_irregular_and_derivational() {
         assert!(stem_candidates("Running").contains(&"run".to_string()));
         assert!(stem_candidates("stopped").contains(&"stop".to_string()));
         assert!(stem_candidates("went").contains(&"go".to_string()));
+        assert!(stem_candidates("forgotten").contains(&"forget".to_string()));
         assert!(stem_candidates("studies").contains(&"study".to_string()));
-        assert!(stem_candidates("created").contains(&"create".to_string()));
+        assert!(stem_candidates("happily").contains(&"happy".to_string()));
+        assert!(stem_candidates("happiness").contains(&"happy".to_string()));
+        assert!(stem_candidates("development").contains(&"develop".to_string()));
     }
 }

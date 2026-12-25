@@ -1,4 +1,7 @@
 use crate::capture::{preprocess_for_ocr, CapturedRegion};
+use crate::config::ScreenTranslateConfig;
+use crate::term_candidates::{build_multiline_context, build_term_candidates};
+use crate::types::{ContextExplain, TermCandidate};
 use widget_core::Rect;
 
 /// OCR 识别出的单个词及行内边界框（相对原始裁切图物理坐标）
@@ -19,17 +22,90 @@ pub struct OcrResult {
     pub words: Vec<OcrWordBox>,
 }
 
-/// 光标命中的目标词及所在行上下文
+/// 光标命中的目标词、所在行上下文、多行段落及可切换候选词
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HitWord {
     pub word: String,
     pub context_line: String,
+    pub context_paragraph: String,
     pub screen_rect: Rect,
+    pub candidates: Vec<TermCandidate>,
+    pub engine_badge: String,
 }
 
-/// 可扩展 OCR 后端接口（V1 使用 Windows 原生 WinRT OCR）
+/// 统一查词识别调度结果
+pub enum OcrDispatchResult {
+    /// 来自 UIA / WinRT / PaddleOCR 的精确命中词框
+    Hit(HitWord),
+    /// 来自多模态 AI 视觉的直出结果
+    VisionDirect {
+        word: String,
+        phonetic: Option<String>,
+        context_line: String,
+        explain: ContextExplain,
+        screen_rect: Rect,
+    },
+}
+
+/// 可扩展 OCR 后端接口
 pub trait OcrBackend: Send + Sync {
     fn recognize(&self, region: &CapturedRegion, language_tag: &str) -> anyhow::Result<OcrResult>;
+}
+
+/// 统一识别光标处目标词（支持 UIA 优先 + WinRT / PaddleOCR / AI 视觉引擎切换）
+pub fn recognize_cursor_target(
+    region: &CapturedRegion,
+    cursor: (i32, i32),
+    cfg: &ScreenTranslateConfig,
+) -> anyhow::Result<Option<OcrDispatchResult>> {
+    // 1. 可选 UI Automation 快速通道（浏览器/编辑器等原生控件零 OCR 误差）
+    if cfg.uia_first {
+        if let Some(hit) = crate::ocr_uia::try_extract_hit(cursor) {
+            return Ok(Some(OcrDispatchResult::Hit(hit)));
+        }
+    }
+
+    // 2. 按设置页选定的 OCR 引擎分发
+    match cfg.ocr_engine.as_str() {
+        "ai_vision" => {
+            let out = crate::ai_vision::recognize_and_explain(region, cfg)?;
+            Ok(Some(OcrDispatchResult::VisionDirect {
+                word: out.word,
+                phonetic: out.phonetic,
+                context_line: out.context_line,
+                explain: out.explain,
+                screen_rect: out.screen_rect,
+            }))
+        }
+        "paddle_onnx" => {
+            let ocr_res = crate::ocr_paddle::recognize_with_paddle(region, &cfg.ocr_language)?;
+            let hit = hit_test_word(
+                &ocr_res,
+                region.local_cursor,
+                (region.screen_rect.left, region.screen_rect.top),
+                region.scale,
+            )
+            .map(|mut h| {
+                h.engine_badge = "PaddleOCR".to_string();
+                h
+            });
+            Ok(hit.map(OcrDispatchResult::Hit))
+        }
+        _ => {
+            let ocr_res = WinRtOcrEngine.recognize(region, &cfg.ocr_language)?;
+            let hit = hit_test_word(
+                &ocr_res,
+                region.local_cursor,
+                (region.screen_rect.left, region.screen_rect.top),
+                region.scale,
+            )
+            .map(|mut h| {
+                h.engine_badge = "WinRT".to_string();
+                h
+            });
+            Ok(hit.map(OcrDispatchResult::Hit))
+        }
+    }
 }
 
 /// 枚举 Windows 当前已安装的 OCR 语言标签
@@ -188,7 +264,7 @@ fn merge_adjacent_cjk(
     (merged, x1, y1, x2, y2)
 }
 
-/// 根据光标在裁切图内的局部坐标命中目标单词与所在行上下文
+/// 根据光标在裁切图内的局部坐标命中目标单词、所在行、多行上下文与候选短语
 pub fn hit_test_word(
     result: &OcrResult,
     local_cursor: (i32, i32),
@@ -233,6 +309,14 @@ pub fn hit_test_word(
         .get(picked.line_index)
         .cloned()
         .unwrap_or_else(|| word.clone());
+    let context_paragraph = {
+        let multi = build_multiline_context(&result.lines, picked.line_index);
+        if multi.is_empty() {
+            context_line.clone()
+        } else {
+            multi
+        }
+    };
 
     let screen_rect = Rect {
         left: origin.0 + x1.round() as i32,
@@ -241,10 +325,15 @@ pub fn hit_test_word(
         bottom: origin.1 + y2.round() as i32,
     };
 
+    let candidates = build_term_candidates(result, picked_idx, &word, screen_rect, origin);
+
     Some(HitWord {
         word,
         context_line,
+        context_paragraph,
         screen_rect,
+        candidates,
+        engine_badge: "WinRT".to_string(),
     })
 }
 

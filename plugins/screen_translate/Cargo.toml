@@ -10,11 +10,14 @@ crate-type = ["rlib"]
 anyhow = "1.0"
 gpui.workspace = true
 gpui-component.workspace = true
+image.workspace = true
+ort = { version = "2.0.0-rc.15", default-features = false, features = ["load-dynamic", "api-22"] }
 raw-window-handle.workspace = true
 rusqlite.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 widget-core.workspace = true
+zip.workspace = true
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -30,6 +33,10 @@ windows = { version = "0.61", features = [
     "Graphics_Imaging",
     "Media_Ocr",
     "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_UI_Accessibility",
 ] }
 
 [lints]

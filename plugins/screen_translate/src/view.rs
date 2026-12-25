@@ -1,4 +1,5 @@
 use crate::config::{ScreenTranslateConfig, PLUGIN_ID};
+use crate::export;
 use crate::history;
 use crate::types::HistoryItem;
 use crate::view_item::render_history_item;
@@ -19,20 +20,22 @@ pub struct TranslateWidget {
     starred_only: bool,
     expanded_id: Option<i64>,
     last_revision: u64,
+    last_filter_text: String,
     items: Vec<HistoryItem>,
     copied_id: Option<i64>,
     hotkey_label: String,
     hotkey_enabled: bool,
+    export_hint: Option<String>,
 }
 
 impl TranslateWidget {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let cfg = ScreenTranslateConfig::load_from_app(cx);
-        let items = history::load_recent_history(20, false).unwrap_or_default();
+        let items = history::load_filtered_history(30, false, "").unwrap_or_default();
         let last_revision = cx.try_global::<HistoryRevision>().map(|r| r.0).unwrap_or(0);
 
         let search_input =
-            cx.new(|cx| InputState::new(window, cx).placeholder("输入单词回车查词..."));
+            cx.new(|cx| InputState::new(window, cx).placeholder("过滤历史或回车查词..."));
         let search_sub = cx.subscribe_in(
             &search_input,
             window,
@@ -59,18 +62,23 @@ impl TranslateWidget {
             starred_only: false,
             expanded_id: None,
             last_revision,
+            last_filter_text: String::new(),
             items,
             copied_id: None,
             hotkey_label: cfg.hotkey_label(),
             hotkey_enabled: cfg.hotkey_enabled,
+            export_hint: None,
         }
     }
 
     fn refresh_if_needed(&mut self, cx: &App) {
         let rev = cx.try_global::<HistoryRevision>().map(|r| r.0).unwrap_or(0);
-        if rev != self.last_revision {
+        let filter = self.search_input.read(cx).value().trim().to_string();
+        if rev != self.last_revision || filter != self.last_filter_text {
             self.last_revision = rev;
-            self.items = history::load_recent_history(20, self.starred_only).unwrap_or_default();
+            self.last_filter_text = filter.clone();
+            self.items =
+                history::load_filtered_history(30, self.starred_only, &filter).unwrap_or_default();
         }
         let cfg = ScreenTranslateConfig::load_from_app(cx);
         self.hotkey_label = cfg.hotkey_label();
@@ -78,7 +86,8 @@ impl TranslateWidget {
     }
 
     pub(crate) fn reload_items(&mut self) {
-        self.items = history::load_recent_history(20, self.starred_only).unwrap_or_default();
+        self.items = history::load_filtered_history(30, self.starred_only, &self.last_filter_text)
+            .unwrap_or_default();
     }
 
     pub(crate) fn toggle_expanded(&mut self, id: i64) {
@@ -91,6 +100,24 @@ impl TranslateWidget {
 
     pub(crate) fn set_copied(&mut self, id: i64) {
         self.copied_id = Some(id);
+    }
+
+    fn quick_export_anki(&mut self, cx: &mut Context<Self>) {
+        let items = history::load_all_history(self.starred_only).unwrap_or_default();
+        if items.is_empty() {
+            self.export_hint = Some("暂无记录".to_string());
+            cx.notify();
+            return;
+        }
+        let path = export::default_export_path("apkg");
+        match export::export_anki_apkg(&items, &path) {
+            Ok(n) => {
+                export::reveal_file_in_explorer(&path);
+                self.export_hint = Some(format!("已导出 {n} 条"));
+            }
+            Err(_) => self.export_hint = Some("导出失败".to_string()),
+        }
+        cx.notify();
     }
 }
 
@@ -136,6 +163,8 @@ impl Render for TranslateWidget {
         if self.items.is_empty() {
             let empty_msg = if self.starred_only {
                 "暂无收藏生词"
+            } else if !self.last_filter_text.is_empty() {
+                "无匹配记录，按回车直接查词"
             } else {
                 "鼠标指向屏幕单词按热键，或在上方输入查词"
             };
@@ -264,6 +293,7 @@ impl Render for TranslateWidget {
                     .flex()
                     .items_center()
                     .justify_between()
+                    .gap(px(6.0))
                     .child(
                         div()
                             .text_xs()
@@ -276,32 +306,58 @@ impl Render for TranslateWidget {
                     )
                     .child(
                         div()
-                            .id("translate-starred-filter")
-                            .text_xs()
-                            .px(px(6.0))
-                            .py(px(2.0))
-                            .rounded(px(4.0))
-                            .cursor_pointer()
-                            .bg(if self.starred_only {
-                                rgba(0xe3b34133)
-                            } else {
-                                rgba(0xffffff0d)
-                            })
-                            .text_color(if self.starred_only {
-                                rgb(0xe3b341)
-                            } else {
-                                rgb(0x8b949e)
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.starred_only = !this.starred_only;
-                                this.reload_items();
-                                cx.notify();
-                            }))
-                            .child(if self.starred_only {
-                                "显示全部"
-                            } else {
-                                "仅生词"
-                            }),
+                            .flex()
+                            .items_center()
+                            .gap(px(4.0))
+                            .child(
+                                div()
+                                    .id("translate-quick-anki")
+                                    .text_xs()
+                                    .px(px(6.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .cursor_pointer()
+                                    .bg(rgba(0xffffff0d))
+                                    .text_color(rgb(0x8b949e))
+                                    .hover(|s| s.bg(rgba(0xffffff1a)).text_color(rgb(0xe6edf3)))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.quick_export_anki(cx);
+                                    }))
+                                    .child(
+                                        self.export_hint
+                                            .clone()
+                                            .unwrap_or_else(|| "导出Anki".to_string()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("translate-starred-filter")
+                                    .text_xs()
+                                    .px(px(6.0))
+                                    .py(px(2.0))
+                                    .rounded(px(4.0))
+                                    .cursor_pointer()
+                                    .bg(if self.starred_only {
+                                        rgba(0xe3b34133)
+                                    } else {
+                                        rgba(0xffffff0d)
+                                    })
+                                    .text_color(if self.starred_only {
+                                        rgb(0xe3b341)
+                                    } else {
+                                        rgb(0x8b949e)
+                                    })
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.starred_only = !this.starred_only;
+                                        this.reload_items();
+                                        cx.notify();
+                                    }))
+                                    .child(if self.starred_only {
+                                        "显示全部"
+                                    } else {
+                                        "仅生词"
+                                    }),
+                            ),
                     ),
             )
             .child(list)
