@@ -54,8 +54,8 @@ All proposals must satisfy these non-negotiable architectural constraints:
    - Must mount to system `Progman` on creation so widgets remain on the desktop when the user invokes `Win+D`.
 2. **Standard Container Wrapping**:
    - Must be wrapped inside `widget_core::WidgetWindow<T>`. Never manually implement drag bars or edit borders.
-3. **Dedicated Settings Standard**:
-   - Settings modals must use `widget_core::render_settings_shell`, `settings_card`, and `settings_section_header`.
+3. **Embedded Settings Standard**:
+   - Settings views implement `Plugin::has_settings` + `Plugin::build_settings_view`, reuse `settings_page_header`, `settings_section_header`, `settings_card`, and `settings_row`, and auto-register under Settings -> Widgets in the control panel.
 4. **File Length & Performance**:
    - No single `.rs` file may exceed **400 lines**.
    - Must sustain 60Hz/120Hz V-Sync with base memory usage kept within 50MB.
@@ -79,4 +79,5 @@ All proposals must satisfy these non-negotiable architectural constraints:
 | Proposal ID | Name | Directory Link | Current Phase | Key Highlights |
 | :--- | :--- | :--- | :--- | :--- |
 | **PROP-002** | **Screen Translate Widget** | [screen-translate](../../proposals/screen-translate/README.md) | **Released** | NearWord-inspired global hotkey + high-DPI region capture + native Windows WinRT OCR + word highlight + non-activating floating card |
-| **PROP-003** | **Global Theme & Skin System** | [theme-system](../../proposals/theme-system/README.md) | **Released** | 14 built-in skins + true pure-transparent desktop surface (dynamic DWM blur toggle) + dashboard/widget surface split + JS plugin theme passthrough |
+| **PROP-003** | **Global Theme & Skin System** | [theme-system](../../proposals/theme-system/README.md) | **Released** | 16 built-in skins + true pure-transparent desktop surface (dynamic DWM blur toggle) + dashboard/widget surface split + JS plugin theme passthrough |
+| **PROP-004** | **Plugin System V2: Unified Settings Center & JS Sandbox** | [plugin-system-v2](../../proposals/plugin-system-v2/README.md) | **Implemented** | Embedded Settings -> Widgets auto-registration, JS `settings_schema` auto-forms, per-plugin `Policy` sandbox, `get_theme`/`write_config`/`system:stats` SDK, and Dev Link hot reload |

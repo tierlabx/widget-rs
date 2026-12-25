@@ -143,7 +143,7 @@ pub fn render_catalog_card(
             &display_tags,
             perm_summary,
         ))
-        .child(render_card_footer(&item, left_meta_text));
+        .child(render_card_footer(&item, left_meta_text, cx));
 
     let anim_duration = 200 + (index as u64).min(8) * 35;
     card.with_animation(
@@ -169,6 +169,13 @@ fn render_card_header(
             Badge::new("市场")
                 .variant(BadgeVariant::Outline)
                 .show_dot(false)
+                .into_any_element(),
+        )
+    } else if item.is_dev_link {
+        Some(
+            Badge::new("热重载")
+                .variant(BadgeVariant::Default)
+                .show_dot(true)
                 .into_any_element(),
         )
     } else if item.is_external {
@@ -304,8 +311,12 @@ fn render_card_body(
         })
 }
 
-fn render_card_footer(item: &WidgetCatalogItem, left_meta_text: String) -> impl IntoElement {
-    let t = widget_core::theme::current_panel_palette();
+fn render_card_footer(
+    item: &WidgetCatalogItem,
+    left_meta_text: String,
+    cx: &mut Context<crate::main_window::MainWindow>,
+) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let dot_color = if item.is_installed_locally {
         t.accent
     } else {
@@ -334,5 +345,5 @@ fn render_card_footer(item: &WidgetCatalogItem, left_meta_text: String) -> impl 
                         .child(left_meta_text),
                 ),
         )
-        .child(render_footer_action(item))
+        .child(render_footer_action(item, cx))
 }

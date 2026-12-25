@@ -15,6 +15,6 @@ pub use installer::{
 };
 pub use schema::{
     format_permission_label, format_size_bytes, is_app_version_compatible, is_newer_version,
-    parse_icon_name, parse_marketplace_json, parse_semver_lenient, validate_plugin_id,
-    MarketplaceCache, MarketplacePlugin,
+    is_sensitive_permission, parse_icon_name, parse_marketplace_json, parse_semver_lenient,
+    validate_plugin_id, MarketplaceCache, MarketplacePlugin,
 };

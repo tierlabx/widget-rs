@@ -34,15 +34,14 @@ Every widget automatically inherits framework-level window physics without extra
 - **Border Radius**: Use `6px` to `8px` (`rounded(px(6.0))`).
 - **Padding**: Maintain at least `8px` to `12px` between content and window boundaries.
 
-### 2.4 Standard Settings Window Specification
-Plugins providing an independent settings dialog must maintain visual coherence:
-- **Creation**: Use `widget_core::default_settings_window_options(cx, initial_size)`.
-- **Shell & Titlebar**: Wrap with `widget_core::render_settings_shell(title, content)` (46px standard titlebar with native dragging and close button).
-- **Styling**:
-  - Background: GitHub Dark (`rgb(0x0d1117)`), border (`rgb(0x30363d)`).
-  - Section Headers: `widget_core::settings_section_header("...")` (12px bold, `#8b949e`).
-  - Cards: `widget_core::settings_card()` (`#161b22` fill, `#30363d` border).
-- **Scroll Handling**: Managed by `render_settings_shell`; do not add outer scroll containers.
+### 2.4 Unified Embedded Settings Specification
+Native plugins and external JS extensions (via `settings_schema`) that provide settings are automatically registered under **Settings -> Widgets** in the control panel:
+- **Contract**: Implement `Plugin::has_settings() -> true` and `Plugin::build_settings_view(&self, window, cx) -> Option<AnyView>` rather than spawning standalone modal windows.
+- **Theming & Primitives**: Read colors from `widget_core::theme::active_theme(cx).panel` (adaptive across all 16 built-in skins) and reuse:
+  - Page Header: `widget_core::settings_page_header(title, subtitle)`.
+  - Section Headers: `widget_core::settings_section_header(title)`.
+  - Cards & Rows: `widget_core::settings_card()` and `widget_core::settings_row(has_border_bottom)`.
+- **Scroll & Window Safety**: Vertical scrolling is managed by the control panel's `settings-page-scroll`. Embedded views must not add outer scroll containers or call `win.remove_window()`.
 
 ### 2.5 Core Win32 Window Behaviors
 

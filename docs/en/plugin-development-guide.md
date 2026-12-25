@@ -169,46 +169,42 @@ impl widget_core::WidgetContent for MyWidget {
 
 ---
 
-## 6. Advanced: Dedicated Settings Window
+## 6. Advanced: Embedded Settings View (Control Panel)
 
-If your plugin provides independent settings (opened via the gear icon on the dashboard card), follow the unified modal guidelines:
+Plugins with user-configurable options automatically appear under **Settings -> Widgets** inside the control panel. Do not spawn separate popup windows:
 
-1. **Implement `Plugin::build_settings_window`**:
+1. **Implement `Plugin::has_settings` and `Plugin::build_settings_view`**:
    ```rust
    impl Plugin for MyPlugin {
-       fn build_settings_window(&self, cx: &mut App) {
-           let options = widget_core::default_settings_window_options(cx, (420.0, 560.0));
-           cx.open_window(options, |window, cx| {
-               let view = cx.new(|cx| MySettingsView::new(window, cx));
-               cx.new(|cx| gpui_component::Root::new(view, window, cx))
-           })
-           .unwrap();
+       fn has_settings(&self) -> bool {
+           true
+       }
+
+       fn build_settings_view(&self, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+           let view = cx.new(|cx| MySettingsView::new(window, cx));
+           Some(view.into())
        }
    }
    ```
 
-2. **Wrap in `render_settings_shell`**:
+2. **Compose with shared panel primitives (no outer scroll or `remove_window()`)**:
    ```rust
-   use widget_core::{render_settings_shell, settings_card, settings_section_header};
+   use widget_core::{settings_card, settings_page_header, settings_row, settings_section_header};
 
    impl Render for MySettingsView {
        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-           let content = div()
+           div()
                .flex()
                .flex_col()
-               .p(px(16.0))
-               .gap(px(12.0))
+               .w_full()
+               .gap(px(14.0))
+               .child(settings_page_header("My Plugin", "Manage plugin settings"))
                .child(settings_section_header("General Settings"))
-               .child(
-                   settings_card()
-                       .p(px(14.0))
-                       .child("Config content here..."),
-               );
-
-           render_settings_shell("My Plugin - Settings", content)
+               .child(settings_card().child(settings_row(false).child("Config content...")))
        }
    }
    ```
+   > **Important**: Never call `win.remove_window()` in an embedded settings view's Save handler; doing so closes the entire control panel window.
 
 ---
 

@@ -1,5 +1,5 @@
 use crate::AppConfig;
-use gpui::{App, Global};
+use gpui::{AnyView, App, Global, Window};
 
 /// 保存回调：由 app crate 注册，插件调用以立即落盘
 pub struct SaveCallback(pub std::sync::Arc<dyn Fn(&AppConfig) + Send + Sync>);
@@ -19,10 +19,12 @@ impl Global for TogglePluginCallback {}
 pub struct SetPluginVisibleCallback(pub std::sync::Arc<dyn Fn(&mut App, &str, bool)>);
 impl Global for SetPluginVisibleCallback {}
 
-/// 打开插件设置窗口的回调
+/// 按 plugin_id 构建内嵌于控制面板「设置 → 小组件」的插件设置视图
 #[derive(Clone)]
-pub struct OpenPluginSettingsCallback(pub std::sync::Arc<dyn Fn(&mut App, &str)>);
-impl Global for OpenPluginSettingsCallback {}
+pub struct BuildPluginSettingsViewCallback(
+    pub std::sync::Arc<dyn Fn(&str, &mut Window, &mut App) -> Option<AnyView>>,
+);
+impl Global for BuildPluginSettingsViewCallback {}
 
 /// 打开外部扩展目录的回调
 #[derive(Clone)]
@@ -33,6 +35,23 @@ impl Global for OpenExtensionsDirCallback {}
 #[derive(Clone)]
 pub struct ReloadExtensionsCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
 impl Global for ReloadExtensionsCallback {}
+
+/// 重载单个外部 JS 扩展的回调：(cx, plugin_id)
+#[derive(Clone)]
+pub struct ReloadSingleExtensionCallback(pub std::sync::Arc<dyn Fn(&mut App, &str) + Send + Sync>);
+impl Global for ReloadSingleExtensionCallback {}
+
+/// 通过目录选择器链接本地开发扩展目录的回调
+#[derive(Clone)]
+pub struct LinkDevExtensionCallback(pub std::sync::Arc<dyn Fn(&mut App) + Send + Sync>);
+impl Global for LinkDevExtensionCallback {}
+
+/// 取消链接本地开发扩展目录的回调：(cx, dev_dir)
+#[derive(Clone)]
+pub struct UnlinkDevExtensionCallback(
+    pub std::sync::Arc<dyn Fn(&mut App, std::path::PathBuf) + Send + Sync>,
+);
+impl Global for UnlinkDevExtensionCallback {}
 
 /// 关闭（隐藏）控制面板主窗口的回调
 #[derive(Clone)]

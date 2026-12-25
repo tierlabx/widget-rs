@@ -55,8 +55,8 @@ docs/proposals/<plugin-slug>/
 2. **容器规范封装**：
    - 小部件窗口必须统一使用 `widget_core::WidgetWindow<T>` 容器包装。
    - 严禁在插件内手动编写编辑模式检测、拖拽手柄、窗口边框切换逻辑。
-3. **独立设置窗口规范**：
-   - 设置弹窗必须使用 `widget_core::render_settings_shell`，并复用 `settings_card` 与 `settings_section_header`。
+3. **内嵌设置页规范**：
+   - 带有设置的插件实现 `Plugin::has_settings` 与 `Plugin::build_settings_view`，复用 `settings_page_header`、`settings_section_header`、`settings_card` 与 `settings_row`，自动注册到控制面板「设置 → 小组件」。
 4. **单文件与性能红线**：
    - 任何 Rust 源文件不能超过 400 行，业务逻辑必须模块化拆分。
    - 渲染必须保证 60Hz/120Hz 垂直同步，内存占用控制在 50MB 以内。
@@ -69,7 +69,7 @@ docs/proposals/<plugin-slug>/
 
 | 提案编号 | 组件名称 | 目录链接 | 当前阶段 | 核心特色 |
 | :--- | :--- | :--- | :--- | :--- |
-| **PROP-004** | **插件系统 V2：控制面板统一设置中心与 JS 沙箱升级** | [plugin-system-v2](./plugin-system-v2/README.md) | **Review / RFC** | 移除首页独立设置弹窗、有设置的小组件自动注册到控制面板「设置 → 小组件」；JS 插件 Schema 自动设置页 + `get_theme`/`write_config` SDK + 权限沙箱加固 |
+| _暂无进行中提案。_ | | | | |
 
 ---
 
@@ -80,4 +80,5 @@ docs/proposals/<plugin-slug>/
 | 提案编号 | 组件名称 | 目录链接 | 当前阶段 | 核心特色 |
 | :--- | :--- | :--- | :--- | :--- |
 | **PROP-002** | **屏幕指词翻译小组件 (Screen Translate)** | [screen-translate](./screen-translate/README.md) | **Released** | 借鉴 NearWord，全局热键 + 局部高 DPI 截屏 + Windows 原生 WinRT OCR + 原词高亮 + 无焦点悬浮卡片 |
-| **PROP-003** | **全局主题与多风格皮肤系统 (Theme & Skin System)** | [theme-system](./theme-system/README.md) | **Released** | 14 套内置皮肤画廊 + 桌面真·纯透明浮空外观（Win32 DWM 动态去模糊）+ 面板/小组件双态分流 + JS 插件主题透传 |
+| **PROP-003** | **全局主题与多风格皮肤系统 (Theme & Skin System)** | [theme-system](./theme-system/README.md) | **Released** | 16 套内置皮肤画廊 + 桌面真·纯透明浮空外观（Win32 DWM 动态去模糊）+ 面板/小组件双态分流 + JS 插件主题透传 |
+| **PROP-004** | **插件系统 V2：控制面板统一设置中心与 JS 沙箱升级** | [plugin-system-v2](./plugin-system-v2/README.md) | **Implemented** | 移除首页独立设置弹窗、控制面板「设置 → 小组件」自动注册；JS Schema 自动设置页 + 单插件 `Policy` 隔离 + `get_theme`/`write_config`/`system:stats` + Dev Link 热重载 |

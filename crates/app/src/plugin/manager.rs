@@ -86,6 +86,7 @@ impl PluginManager {
                 has_settings: p.has_settings(),
                 is_external: p.is_external(),
                 root_dir: p.root_dir(),
+                permissions: p.permissions(),
             })
             .collect()
     }

@@ -38,10 +38,11 @@ description: 开发、改造或评审 widget-rs 原生 Rust 小组件插件及�
   - 用户点击隐藏或卸载时，宿主会销毁该插件窗口并重建时再次调用 `spawn_window(cx)`，且保留原位置。
   - 因此 `Plugin::spawn_window(cx)` 必须是幂等且可重复调用的：后台定时器任务若要跨窗口重建存活可放在 `on_load` 并注册全局状态、在 `on_unload` 清理；随窗口销毁的视图定时器请挂在 View 实体生命周期上（利用 `cx.spawn` 弱引用随 Entity drop 自动退出）。
 
-## 4. 独立设置弹窗规范
+## 4. 控制面板内嵌设置页规范
 
-- `Plugin::build_settings_window` 必须使用 `widget_core::default_settings_window_options(cx, initial_size)`，窗口根视图同样使用 `gpui_component::Root::new`。
-- 内容必须通过 `widget_core::render_settings_shell(title, content)` 统一包装，内部分区与卡片必须复用 `widget_core::settings_section_header()` 与 `widget_core::settings_card()`。
+- 所有提供设置页的插件**必须**实现 `Plugin::has_settings(&self) -> bool` 与 `Plugin::build_settings_view(&self, window: &mut Window, cx: &mut App) -> Option<AnyView>`，自动注册到控制面板「设置 → 小组件」分组。
+- 禁止再创建独立 Win32 设置弹窗，禁止在内嵌设置视图中自建 `.overflow_y_scroll()` 或调用 `win.remove_window()`。
+- 页面标题、分区、卡片与行必须复用 `widget_core::settings_page_header()`、`settings_section_header()`、`settings_card()` 与 `settings_row()`，色值从 `widget_core::theme::active_theme(cx).panel` 读取。
 
 ## 5. 代码体积与交付验收
 

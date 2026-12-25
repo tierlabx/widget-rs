@@ -46,7 +46,6 @@ pub fn render_widget_card(
     is_enabled: bool,
     always_on_top: bool,
     mouse_passthrough: bool,
-    has_settings: bool,
     kind: u8,
     estimated_memory: usize,
 ) -> impl IntoElement {
@@ -80,7 +79,6 @@ pub fn render_widget_card(
     let idle_bg = t.bg_elevated;
     let idle_border = t.border_subtle;
     let idle_hover_bg = t.bg_hover;
-    let text_primary = t.text_primary;
 
     let card = Card::new()
         .fixed_height(px(214.0))
@@ -248,41 +246,6 @@ pub fn render_widget_card(
                                         .font_weight(FontWeight::MEDIUM)
                                         .child("穿透"),
                                 )
-                        })
-                        .child(if has_settings {
-                            let pid = id_string.clone();
-                            div()
-                                .id(SharedString::from(format!("{}-settings", pid)))
-                                .flex()
-                                .items_center()
-                                .gap(px(4.0))
-                                .px(px(9.0))
-                                .py(px(5.0))
-                                .rounded(px(t.shape.radius_control))
-                                .cursor_pointer()
-                                .border_1()
-                                .border_color(idle_border)
-                                .bg(idle_bg)
-                                .text_color(t.text_secondary)
-                                .hover(move |s| s.bg(idle_hover_bg).text_color(text_primary))
-                                .active(|s| s.opacity(0.82))
-                                .on_click(move |_, _, cx| {
-                                    let cb = cx
-                                        .try_global::<widget_core::OpenPluginSettingsCallback>()
-                                        .map(|c| c.0.clone());
-                                    if let Some(cb) = cb {
-                                        cb(cx, &pid);
-                                    }
-                                })
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .child("设置"),
-                                )
-                                .into_any_element()
-                        } else {
-                            div().into_any_element()
                         }),
                 )
                 .child(

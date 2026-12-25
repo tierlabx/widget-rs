@@ -242,13 +242,15 @@ fn main() {
             },
         )));
 
-        cx.set_global(widget_core::OpenPluginSettingsCallback(
-            std::sync::Arc::new(move |cx: &mut App, plugin_id: &str| {
-                if let Some(pm) = cx.try_global::<PluginManager>().cloned() {
-                    if let Some(plugin) = pm.get_plugins().iter().find(|p| p.id() == plugin_id) {
-                        plugin.build_settings_window(cx);
-                    }
-                }
+        cx.set_global(widget_core::BuildPluginSettingsViewCallback(
+            std::sync::Arc::new(move |plugin_id: &str, window: &mut Window, cx: &mut App| {
+                let plugin = cx.try_global::<PluginManager>().and_then(|pm| {
+                    pm.get_plugins()
+                        .iter()
+                        .find(|p| p.id() == plugin_id)
+                        .cloned()
+                })?;
+                plugin.build_settings_view(window, cx)
             }),
         ));
 

@@ -1,0 +1,38 @@
+{
+  "id": "starter_widget",
+  "name": "示例小组件",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "description": "widget-rs JS 扩展 V2 最小开发模板（支持皮肤联动、自动设置页与系统状态权限）",
+  "entry": "main.js",
+  "icon": "star",
+  "permissions": [
+    "system:stats"
+  ],
+  "window": {
+    "width": 280.0,
+    "height": 116.0,
+    "blurred": true
+  },
+  "has_settings": true,
+  "settings_schema": [
+    {
+      "key": "title",
+      "label": "标题文字",
+      "type": "text",
+      "description": "展示在小组件顶部的自定义标题",
+      "placeholder": "系统状态",
+      "default": "系统状态"
+    },
+    {
+      "key": "show_uptime",
+      "label": "显示运行时长",
+      "type": "boolean",
+      "default": true
+    }
+  ],
+  "settings": {
+    "title": "系统状态",
+    "show_uptime": true
+  }
+}

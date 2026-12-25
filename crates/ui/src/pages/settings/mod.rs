@@ -6,6 +6,7 @@ pub mod appearance_controls;
 pub mod general;
 pub mod logs;
 pub mod menu;
+mod menu_groups;
 pub mod shortcuts;
 pub mod update_card;
 
@@ -14,15 +15,16 @@ pub use menu::SettingsTab;
 use gpui::*;
 
 pub fn render_settings_page(
-    settings_tab: SettingsTab,
+    settings_tab: &SettingsTab,
     search_input: &Option<Entity<gpui_component::input::InputState>>,
     marketplace_url_input: &Option<Entity<gpui_component::input::InputState>>,
     wallpaper_path_input: &Option<Entity<gpui_component::input::InputState>>,
-    collapsed_groups: [bool; 3],
-    anim_tokens: [u32; 3],
+    collapsed_groups: [bool; 4],
+    anim_tokens: [u32; 4],
     logs_snapshot: Option<&logs::LogsSnapshot>,
     hovered_skin_id: Option<&str>,
     theme_export_notice: Option<&str>,
+    active_plugin_settings: Option<&(String, AnyView)>,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> impl IntoElement {
     let right_content = match settings_tab {
@@ -49,6 +51,17 @@ pub fn render_settings_page(
                 .into_any_element(),
             update_card::render_update_section(cx).into_any_element(),
         ],
+        SettingsTab::Plugin(pid) => {
+            if let Some((cached_id, view)) = active_plugin_settings {
+                if cached_id == pid {
+                    vec![view.clone().into_any_element()]
+                } else {
+                    render_missing_plugin_settings(cx)
+                }
+            } else {
+                render_missing_plugin_settings(cx)
+            }
+        }
     };
 
     div()
@@ -75,4 +88,23 @@ pub fn render_settings_page(
                 .gap(px(20.0))
                 .children(right_content),
         )
+}
+
+fn render_missing_plugin_settings(
+    cx: &mut Context<crate::main_window::MainWindow>,
+) -> Vec<gpui::AnyElement> {
+    let t = widget_core::theme::active_theme(cx).panel;
+    vec![
+        crate::layout::page_header("小组件设置", "当前小组件未提供可配置项或尚未加载")
+            .into_any_element(),
+        crate::layout::settings_card()
+            .p(px(20.0))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(t.text_secondary)
+                    .child("请确认该小组件已加载，或在插件市场中检查其配置清单。"),
+            )
+            .into_any_element(),
+    ]
 }

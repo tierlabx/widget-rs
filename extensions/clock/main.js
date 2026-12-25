@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { read_config } from "widget-rs";
+import { get_theme, read_config } from "widget-rs";
 
 /**
  * 根据高德天气代码或中文描述匹配对应的图标文件路径
@@ -37,7 +37,10 @@ function loadWeatherConfig() {
     if (raw && raw.trim() !== "" && raw !== "{}") {
       /** @type {any} */
       const userConfig = JSON.parse(raw);
-      return { ...defaults, ...userConfig };
+      const merged = { ...defaults, ...userConfig };
+      const interval = Number(merged.updateIntervalMs);
+      merged.updateIntervalMs = Number.isFinite(interval) && interval >= 60000 ? interval : defaults.updateIntervalMs;
+      return merged;
     }
   } catch (err) {
     console.error("[时钟插件] 读取外部配置失败:", err);
@@ -51,6 +54,7 @@ function loadWeatherConfig() {
 export default class Clock extends View {
   init(_props, cx) {
     this.config = loadWeatherConfig();
+    this.lastConfigKey = `${this.config.location}|${this.config.updateIntervalMs}`;
     this.hours = "--";
     this.minutes = "--";
     this.seconds = "00s";
@@ -319,35 +323,65 @@ export default class Clock extends View {
   }
 
   render(_cx) {
+    const latest = loadWeatherConfig();
+    const latestKey = `${latest.location}|${latest.updateIntervalMs}`;
+    if (this.lastConfigKey && latestKey !== this.lastConfigKey) {
+      this.lastConfigKey = latestKey;
+      this.config = latest;
+      this.resolvedLocation = null;
+    }
+
+    const theme = (() => {
+      try {
+        return get_theme();
+      } catch (_e) {
+        return null;
+      }
+    })();
+    const isPure = theme?.surface_mode === "pure_transparent";
+    const isLight = theme ? !theme.is_dark : false;
+    const cardBg = isPure ? "#00000000" : isLight ? `${theme.bg_card}e0` : "#070d18a8";
+    const cardBorder = isPure ? "#00000000" : isLight ? `${theme.border}cc` : "#a8dcff38";
+    const textMain = theme ? theme.text_primary : "#f5f8fc";
+    const textSub = theme ? theme.text_secondary : "#cbd5e1";
+    const accent = theme ? theme.accent : "#3ed69a";
+    const chipBg = isPure ? "#00000018" : isLight ? "#0000000c" : "#ffffff12";
+    const chipBorder = isPure ? "#ffffff20" : isLight ? "#00000016" : "#ffffff18";
+    const dividerBg = isPure ? "#ffffff18" : isLight ? "#00000016" : "#d6e2f218";
+    const forecastBg = isPure ? "#00000018" : isLight ? "#00000008" : "#04091238";
+    const hoverBorder = theme ? `${theme.accent}70` : "#a8dcff66";
+    const liveBg = theme ? `${theme.accent}18` : "#56ccf218";
+    const liveBorder = theme ? `${theme.accent}42` : "#56ccf238";
+
     return h_flex()
       .w_full().h_full().px(14).py(10).gap(12)
       .items_center().justify_between()
-      .bg("#070d18a8").rounded(16).border(1).border_color("#a8dcff38")
-      .shadow_lg().hover((el) => el.border_color("#a8dcff66"))
+      .bg(cardBg).rounded(theme ? theme.radius_card : 16).border(1).border_color(cardBorder)
+      .hover((el) => el.border_color(hoverBorder))
       .child(
         // 左侧：时钟核心区
         v_flex().gap(4).justify_center().child(
           h_flex().items_center()
-            .child(div().text_size(34).font_bold().text_color("#f5f8fc").child(this.hours))
-            .child(div().text_size(26).font_bold().text_color("#a8b8cc")
+            .child(div().text_size(34).font_bold().text_color(textMain).child(this.hours))
+            .child(div().text_size(26).font_bold().text_color(textSub)
               .opacity(this.colonVisible ? 1.0 : 0.25).mx(1).child(":"))
-            .child(div().text_size(34).font_bold().text_color("#f5f8fc").child(this.minutes))
-            .child(div().ml(4).mb(14).px(4).py(1).rounded(4).bg("#ffffff14")
-              .border(1).border_color("#ffffff1e").text_size(9).font_bold().text_color("#cbd5e1").child(this.ampm))
+            .child(div().text_size(34).font_bold().text_color(textMain).child(this.minutes))
+            .child(div().ml(4).mb(14).px(4).py(1).rounded(4).bg(chipBg)
+              .border(1).border_color(chipBorder).text_size(9).font_bold().text_color(textSub).child(this.ampm))
         ).child(
           h_flex().gap(5).items_center()
-            .child(div().px(4).py(1).rounded(4).bg("#ffffff12").border(1).border_color("#ffffff18")
-              .text_size(10).font_bold().text_color("#dde6f2").child(this.weekday))
-            .child(div().text_size(10).text_color("#cbd5e1").child(this.monthDay))
+            .child(div().px(4).py(1).rounded(4).bg(chipBg).border(1).border_color(chipBorder)
+              .text_size(10).font_bold().text_color(textMain).child(this.weekday))
+            .child(div().text_size(10).text_color(textSub).child(this.monthDay))
             .child(
-              h_flex().px(4).py(1).gap(3).rounded(4).bg("#3ed69a20").border(1).border_color("#3ed69a4a").items_center()
-                .child(div().size(4).rounded(99).bg("#3ed69a").opacity(this.colonVisible ? 1.0 : 0.35))
-                .child(div().text_size(10).font_bold().text_color("#3ed69a").child(this.seconds))
+              h_flex().px(4).py(1).gap(3).rounded(4).bg(liveBg).border(1).border_color(liveBorder).items_center()
+                .child(div().size(4).rounded(99).bg(accent).opacity(this.colonVisible ? 1.0 : 0.35))
+                .child(div().text_size(10).font_bold().text_color(accent).child(this.seconds))
             )
         )
       )
       .child(
-        div().w(1).h(64).bg("#d6e2f218").rounded(1)
+        div().w(1).h(64).bg(dividerBg).rounded(1)
       )
       .child(
         // 右侧：高德实时天气与预报看板
@@ -364,21 +398,20 @@ export default class Clock extends View {
             });
 
           const liveRow = h_flex().w_full().items_center().justify_between().px(6).py(2)
-            .rounded(7).bg("#56ccf218").border(1).border_color("#56ccf238")
-            .hover((el) => el.bg("#56ccf228").border_color("#56ccf270"))
-            .active((el) => el.bg("#56ccf238"));
+            .rounded(7).bg(liveBg).border(1).border_color(liveBorder)
+            .hover((el) => el.border_color(hoverBorder));
 
           const liveLeft = h_flex().gap(5).items_center();
           if (this.weatherIcon) {
             liveLeft.child(image(this.weatherIcon).size(15).flex_shrink_0());
           }
-          liveLeft.child(div().text_size(11).font_bold().text_color("#8ce0fa")
+          liveLeft.child(div().text_size(11).font_bold().text_color(accent)
             .opacity(this.isRefreshing ? 0.5 : 1.0).transition("opacity", 250).child(this.weather));
           liveRow.child(liveLeft);
 
           if (this.tempRange) {
-            liveRow.child(div().px(4).py(1).rounded(4).bg("#56ccf21e")
-              .text_size(9).font_bold().text_color("#8ce0fa").child(this.tempRange));
+            liveRow.child(div().px(4).py(1).rounded(4).bg(chipBg)
+              .text_size(9).font_bold().text_color(accent).child(this.tempRange));
           }
           weatherPanel.child(liveRow);
 
@@ -390,12 +423,12 @@ export default class Clock extends View {
 
           for (const item of items) {
             forecastRow.child(
-              h_flex().flex_1().px(6).py(2).gap(3).rounded(6).bg("#04091238").border(1).border_color("#d6e2f214")
+              h_flex().flex_1().px(6).py(2).gap(3).rounded(6).bg(forecastBg).border(1).border_color(chipBorder)
                 .items_center().justify_between()
-                .hover((el) => el.bg("#ffffff18").border_color("#a8dcff38"))
-                .child(div().text_size(10).text_color("#cbd5e1").child(item.label))
+                .hover((el) => el.border_color(hoverBorder))
+                .child(div().text_size(10).text_color(textSub).child(item.label))
                 .child(image(item.icon).size(12).flex_shrink_0())
-                .child(div().text_size(10).font_bold().text_color("#f5f8fc").child(`${item.tempMin}/${item.tempMax}`))
+                .child(div().text_size(10).font_bold().text_color(textMain).child(`${item.tempMin}/${item.tempMax}`))
             );
           }
           weatherPanel.child(forecastRow);

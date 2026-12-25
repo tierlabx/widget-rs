@@ -4,7 +4,7 @@ use crate::ocr::available_ocr_languages;
 use crate::settings_view_widgets::{cycle_row, input_field, toggle_row};
 use gpui::*;
 use gpui_component::input::InputState;
-use widget_core::{render_settings_shell, settings_card, settings_section_header};
+use widget_core::{settings_card, settings_page_header, settings_section_header};
 
 const HOTKEY_PRESETS: &[(&[&str], &str)] = &[
     (&["Alt"], "D"),
@@ -71,6 +71,8 @@ impl TranslateSettingsView {
 
 impl Render for TranslateSettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = widget_core::theme::active_theme(cx).panel;
+        let accent_hover = widget_core::theme::with_alpha(t.accent, 0.86);
         let dict_path = resolve_dict_path(&self.config.dict_db_path);
         let dict_status = if dict_path.is_file() {
             format!("本地词典已就绪：{}", dict_path.display())
@@ -88,11 +90,15 @@ impl Render for TranslateSettingsView {
         };
         let hotkey_label = self.config.hotkey_label();
 
-        let content = div()
+        div()
             .flex()
             .flex_col()
-            .p(px(16.0))
-            .gap(px(10.0))
+            .w_full()
+            .gap(px(14.0))
+            .child(settings_page_header(
+                "屏幕查词",
+                "配置全局热键、2x 高清 OCR 语言包与离线/AI 语境词典",
+            ))
             .child(settings_section_header("热键与浮层行为"))
             .child(
                 settings_card()
@@ -101,6 +107,7 @@ impl Render for TranslateSettingsView {
                         "启用全局热键查词",
                         format!("当前组合键：{hotkey_label}"),
                         self.config.hotkey_enabled,
+                        false,
                         |this, cx| {
                             this.config.hotkey_enabled = !this.config.hotkey_enabled;
                             this.save_and_apply(cx);
@@ -130,42 +137,33 @@ impl Render for TranslateSettingsView {
                         },
                         cx,
                     ))
-                    .child(
-                        div()
-                            .border_t_1()
-                            .border_color(rgb(0x21262d))
-                            .child(toggle_row(
-                                "st-keep-hidden",
-                                "隐藏卡片后保持热键生效",
-                                "关闭桌面小组件卡片时仍可使用全局热键查词",
-                                self.config.keep_hotkey_when_hidden,
-                                |this, cx| {
-                                    this.config.keep_hotkey_when_hidden =
-                                        !this.config.keep_hotkey_when_hidden;
-                                    this.save_and_apply(cx);
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .border_t_1()
-                            .border_color(rgb(0x21262d))
-                            .child(toggle_row(
-                                "st-auto-leave",
-                                "鼠标移出浮层自动关闭",
-                                "进入浮层后移出 600ms 自动收起（钉住时除外）",
-                                self.config.auto_close_on_leave,
-                                |this, cx| {
-                                    this.config.auto_close_on_leave =
-                                        !this.config.auto_close_on_leave;
-                                    this.save_and_apply(cx);
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
-                    ),
+                    .child(toggle_row(
+                        "st-keep-hidden",
+                        "隐藏卡片后保持热键生效",
+                        "关闭桌面小组件卡片时仍可使用全局热键查词",
+                        self.config.keep_hotkey_when_hidden,
+                        true,
+                        |this, cx| {
+                            this.config.keep_hotkey_when_hidden =
+                                !this.config.keep_hotkey_when_hidden;
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .child(toggle_row(
+                        "st-auto-leave",
+                        "鼠标移出浮层自动关闭",
+                        "进入浮层后移出 600ms 自动收起（钉住时除外）",
+                        self.config.auto_close_on_leave,
+                        true,
+                        |this, cx| {
+                            this.config.auto_close_on_leave = !this.config.auto_close_on_leave;
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    )),
             )
             .child(settings_section_header("OCR 识别引擎（2x 高清增强）"))
             .child(
@@ -218,38 +216,40 @@ impl Render for TranslateSettingsView {
                 settings_card()
                     .child(
                         div()
-                            .px(px(14.0))
-                            .py(px(8.0))
+                            .px(px(20.0))
+                            .py(px(12.0))
                             .text_xs()
-                            .text_color(rgb(0x8b949e))
+                            .text_color(t.text_secondary)
                             .child(dict_status),
                     )
                     .child(input_field(
                         "本地 ECDICT dict.db 路径（可选）",
                         &self.dict_path_input,
+                        cx,
                     ))
-                    .child(
-                        div()
-                            .border_t_1()
-                            .border_color(rgb(0x21262d))
-                            .child(toggle_row(
-                                "st-ai-enabled",
-                                "启用 AI 语境精译",
-                                "结合 OCR 整行上下文解释词义并翻译整句",
-                                self.config.ai_enabled,
-                                |this, cx| {
-                                    this.config.ai_enabled = !this.config.ai_enabled;
-                                    this.save_and_apply(cx);
-                                    cx.notify();
-                                },
-                                cx,
-                            )),
-                    )
-                    .child(input_field("OpenAI 兼容接口 Base URL", &self.ai_url_input))
-                    .child(input_field("模型名称 (Model)", &self.ai_model_input))
+                    .child(toggle_row(
+                        "st-ai-enabled",
+                        "启用 AI 语境精译",
+                        "结合 OCR 整行上下文解释词义并翻译整句",
+                        self.config.ai_enabled,
+                        true,
+                        |this, cx| {
+                            this.config.ai_enabled = !this.config.ai_enabled;
+                            this.save_and_apply(cx);
+                            cx.notify();
+                        },
+                        cx,
+                    ))
+                    .child(input_field(
+                        "OpenAI 兼容接口 Base URL",
+                        &self.ai_url_input,
+                        cx,
+                    ))
+                    .child(input_field("模型名称 (Model)", &self.ai_model_input, cx))
                     .child(input_field(
                         "API Key（本地 Ollama 可留空）",
                         &self.ai_key_input,
+                        cx,
                     )),
             )
             .child(
@@ -257,33 +257,33 @@ impl Render for TranslateSettingsView {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .pt(px(4.0))
+                    .pt(px(10.0))
+                    .border_t_1()
+                    .border_color(t.border_subtle)
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(0x3fb950))
+                            .text_color(t.success)
                             .child(self.saved_notice.clone().unwrap_or_default()),
                     )
                     .child(
                         div()
                             .id("st-save-all-btn")
-                            .px(px(16.0))
-                            .py(px(7.0))
-                            .rounded(px(6.0))
+                            .px(px(18.0))
+                            .py(px(8.0))
+                            .rounded(px(t.shape.radius_control))
                             .cursor_pointer()
-                            .bg(rgb(0x238636))
-                            .hover(|s| s.bg(rgb(0x2ea043)))
-                            .text_xs()
+                            .bg(t.accent)
+                            .hover(move |s| s.bg(accent_hover))
+                            .text_sm()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(0xffffff))
+                            .text_color(t.text_on_accent)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.save_and_apply(cx);
                                 cx.notify();
                             }))
                             .child("保存配置"),
                     ),
-            );
-
-        render_settings_shell("屏幕查词设置", content)
+            )
     }
 }

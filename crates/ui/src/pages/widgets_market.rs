@@ -22,6 +22,7 @@ pub struct WidgetCatalogItem {
     pub is_installed_locally: bool,
     pub is_registered_locally: bool,
     pub is_external: bool,
+    pub is_dev_link: bool,
     pub root_dir: Option<PathBuf>,
     pub marketplace: Option<MarketplacePlugin>,
     pub has_update: bool,
@@ -72,14 +73,26 @@ pub fn build_catalog_items(cx: &App) -> Vec<WidgetCatalogItem> {
         });
 
         let (tags, permissions, homepage, remote_version) = match remote.as_ref() {
-            Some(r) => (
-                r.tags.clone(),
-                r.permissions.clone(),
-                r.homepage.clone(),
-                Some(r.version.clone()),
-            ),
-            None => (Vec::new(), Vec::new(), None, None),
+            Some(r) => {
+                let merged_perms = if r.permissions.is_empty() {
+                    meta.permissions.clone()
+                } else {
+                    r.permissions.clone()
+                };
+                (
+                    r.tags.clone(),
+                    merged_perms,
+                    r.homepage.clone(),
+                    Some(r.version.clone()),
+                )
+            }
+            None => (Vec::new(), meta.permissions.clone(), None, None),
         };
+        let is_dev_link = meta.is_external
+            && meta
+                .root_dir
+                .as_deref()
+                .is_some_and(widget_core::js_plugin::is_dev_extension_dir);
 
         items.push(WidgetCatalogItem {
             id,
@@ -93,6 +106,7 @@ pub fn build_catalog_items(cx: &App) -> Vec<WidgetCatalogItem> {
             is_installed_locally: is_loaded,
             is_registered_locally: true,
             is_external: meta.is_external,
+            is_dev_link,
             root_dir: meta.root_dir.clone(),
             marketplace: remote,
             has_update,
@@ -126,6 +140,7 @@ pub fn build_catalog_items(cx: &App) -> Vec<WidgetCatalogItem> {
             is_installed_locally: false,
             is_registered_locally: false,
             is_external: true,
+            is_dev_link: false,
             root_dir: None,
             has_update: false,
             is_compatible,

@@ -22448,7 +22448,37 @@ declare const sessionStorage: import("gpui-kit").Storage;
 
 
 declare module "widget-rs" {
+    export interface WidgetThemeSnapshot {
+        skin_id: string;
+        is_dark: boolean;
+        surface_mode: "solid" | "blurred" | "pure_transparent";
+        bg_base: string;
+        bg_card: string;
+        border: string;
+        accent: string;
+        text_primary: string;
+        text_secondary: string;
+        text_muted: string;
+        radius_card: number;
+        radius_control: number;
+        font_family: string;
+    }
+
+    export interface SystemStatsSnapshot {
+        cpu_percent: number;
+        memory_used_mb: number;
+        memory_total_mb: number;
+        memory_percent: number;
+        uptime_secs: number;
+    }
+
     export function version(): string;
     export function app_name(): string;
-    export function read_config(plugin_id: string): string;
+    export function get_theme(): WidgetThemeSnapshot;
+    export function read_config(plugin_id?: string): string;
+    export function write_config(arg0: string, arg1?: string): boolean;
+    export function open_url(url: string): boolean;
+    export function write_clipboard(text: string): boolean;
+    export function notify(title: string, body: string): boolean;
+    export function get_system_stats(): SystemStatsSnapshot | null;
 }

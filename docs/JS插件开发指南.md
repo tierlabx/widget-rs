@@ -178,21 +178,42 @@ GPUI Shell 提供了与原生 GPUI 完全对齐的链式样式调用方法：
 
 ---
 
-## 6. 插件存放目录与调试
+## 6. 宿主 SDK、权限隔离与自动设置页 (V2)
+
+### 6.1 `widget-rs` 宿主模块
+每个 JS 扩展运行在独立的 `gpui-shell` `Policy` 沙箱内，可通过 `import { ... } from "widget-rs"` 调用：
+- 基础元信息（免权限）：`version()`、`app_name()`、`get_theme()`（返回当前 16 套皮肤与透明模式语义色板快照）。
+- 私有配置读写（严格限定当前插件目录 `config.json`，上限 256 KB，原子写盘）：`read_config(plugin_id?)`、`write_config(json)` 或 `write_config(plugin_id, json)`。
+- 显式权限能力（需在 `manifest.json` 的 `permissions` 中声明）：
+  - `network:<host>`：放行指定公网域名（拒绝通配符 `*`、`localhost` 与内网私有段）。
+  - `desktop:open_url`：允许 `open_url(url)`（仅限 `http://` / `https://`）。
+  - `desktop:clipboard_write`：允许 `write_clipboard(text)`。
+  - `desktop:notify`：允许 `notify(title, body)` 发送系统通知。
+  - `system:stats`：允许 `get_system_stats()` 读取 1 秒节流缓存的 CPU、内存与运行时长。
+
+### 6.2 `settings_schema` 自动设置页
+在 `manifest.json` 中设置 `"has_settings": true` 并提供 `settings_schema` 数组（支持 `text`、`number`、`boolean`、`select`、`secret`），宿主会自动在控制面板「设置 → 小组件」生成原生表单并落盘 `config.json`。
+
+完整类型声明与最小示例模板位于 [docs/templates/js-widget-starter/](templates/js-widget-starter/)。
+
+---
+
+## 7. 插件存放目录与调试
 
 ### 扩展目录位置
 `widget-rs` 会自动扫描并监视以下目录：
-1. **用户目录**：`%APPDATA%/tierlabx/widget-rs/extensions/`
-2. **本地目录**：程序执行目录下的 `./extensions/`
+1. **本地开发链接目录（Dev Link，优先加载并启用热重载 Watcher）**：通过控制面板「小部件库 → 链接开发目录」添加。
+2. **用户目录**：`%APPDATA%/tierlabx/widget-rs/extensions/`
+3. **本地目录**：程序执行目录下的 `./extensions/`
 
 ### 在控制面板中调试与管理
 1. 打开 `widget-rs` 控制面板，切换到 **小部件库**。
 2. 点击顶部的分类标签 **JS 扩展**，即可筛选所有由 JavaScript 编写的外部扩展。
-3. 点击右上角的 **打开扩展目录** 按钮，系统资源管理器将直接弹出扩展文件夹。
-4. 修改你的 `main.js` 后，点击右上角的 **刷新市场** 按钮即可一键热重新载入，无需重启主程序。
+3. 点击右上角的 **链接开发目录** 选择本地源码目录，宿主将自动开启 `main.js` 变更监听热重载（约 200ms 生效）；也可以点击 **打开扩展目录** 直接打开用户扩展文件夹。
+4. 在单个扩展卡片右上角可点击 **重载脚本**，或点击 **刷新市场** 重新扫描全部扩展。
 
 ---
 
-## 7. 发布与上架到插件市场
+## 8. 发布与上架到插件市场
 
 如果你希望将自己的 JS 扩展分享给所有 `widget-rs` 用户，请参阅 [插件上架指南](插件上架指南.md) 完成打包、SHA-256 校验与 Pull Request 提交。

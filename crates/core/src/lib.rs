@@ -27,8 +27,7 @@ pub use paths::{
     get_marketplace_cache_path, get_project_dirs, invalidate_extension_dirs_cache,
 };
 pub use settings_window::{
-    default_settings_window_options, render_settings_shell, render_settings_titlebar,
-    settings_card, settings_section_header,
+    settings_card, settings_page_header, settings_row, settings_section_header,
 };
 pub use widget_window::{
     default_widget_window_options, default_widget_window_options_blurred,
@@ -299,6 +298,11 @@ pub trait Plugin: Send + Sync {
         None
     }
 
+    /// 插件声明的权限列表（内置原生插件默认为空）
+    fn permissions(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     #[allow(unused_variables)]
     fn on_load(&self, cx: &mut App) {}
 
@@ -307,10 +311,13 @@ pub trait Plugin: Send + Sync {
     #[allow(unused_variables)]
     fn on_unload(&self, cx: &mut App) {}
 
+    /// 构建内嵌于控制面板「设置 → 小组件」的设置视图组件（由主窗口统一提供滚动容器与边距）
     #[allow(unused_variables)]
-    fn build_settings_window(&self, cx: &mut App) {}
+    fn build_settings_view(&self, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+        None
+    }
 
-    /// 插件是否拥有独立的设置弹窗，默认为 false
+    /// 插件是否提供设置页（返回 true 时自动注册到控制面板「设置 → 小组件」分组）
     fn has_settings(&self) -> bool {
         false
     }
@@ -328,59 +335,9 @@ pub struct PluginMetadata {
     pub has_settings: bool,
     pub is_external: bool,
     pub root_dir: Option<std::path::PathBuf>,
+    pub permissions: Vec<String>,
 }
 
 pub struct PluginList(pub Vec<PluginMetadata>);
 
 impl Global for PluginList {}
-
-// ─── 线程安全 HWND 存储 ────────────────────────────────────────────────────────
-// 进程级安全存储，支持多线程与 GPUI 异步上下文精准访问
-
-static PLUGIN_HWNDS: std::sync::RwLock<Option<HashMap<String, isize>>> =
-    std::sync::RwLock::new(None);
-static ALL_PLUGIN_HWND_LIST: std::sync::RwLock<Vec<isize>> = std::sync::RwLock::new(Vec::new());
-
-/// 注册插件 HWND（由 app crate 在 HWND 提取后调用）
-pub fn register_plugin_hwnd(id: &str, hwnd: isize) {
-    if let Ok(mut lock) = PLUGIN_HWNDS.write() {
-        lock.get_or_insert_with(HashMap::new)
-            .insert(id.to_string(), hwnd);
-    }
-    if let Ok(mut list) = ALL_PLUGIN_HWND_LIST.write() {
-        if !list.contains(&hwnd) {
-            list.push(hwnd);
-        }
-    }
-}
-
-/// 注销插件 HWND（由 app crate 在插件卸载时调用）
-pub fn unregister_plugin_hwnd(id: &str) {
-    let old_hwnd = if let Ok(mut lock) = PLUGIN_HWNDS.write() {
-        lock.as_mut().and_then(|m| m.remove(id))
-    } else {
-        None
-    };
-    if let Some(hwnd) = old_hwnd {
-        if let Ok(mut list) = ALL_PLUGIN_HWND_LIST.write() {
-            list.retain(|h| *h != hwnd);
-        }
-    }
-}
-
-/// 获取指定插件的 HWND
-pub fn get_plugin_hwnd(id: &str) -> isize {
-    PLUGIN_HWNDS
-        .read()
-        .ok()
-        .and_then(|lock| lock.as_ref().and_then(|m| m.get(id).copied()))
-        .unwrap_or(0)
-}
-
-/// 获取所有插件的 HWND 列表（用于批量操作）
-pub fn get_all_plugin_hwnds() -> Vec<isize> {
-    ALL_PLUGIN_HWND_LIST
-        .read()
-        .map(|list| list.clone())
-        .unwrap_or_default()
-}

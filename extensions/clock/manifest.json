@@ -1,19 +1,45 @@
 {
   "id": "clock",
   "name": "时钟",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "widget-rs team",
-  "description": "简洁优雅的桌面动态时钟小组件，支持实时时间、心跳秒针与高德免Key实时天气预报",
+  "description": "简洁优雅的桌面动态时钟小组件，支持实时时间、心跳秒针、皮肤联动与高德免Key实时天气预报",
   "entry": "main.js",
   "icon": "clock",
+  "permissions": [
+    "network:www.amap.com",
+    "network:whois.pconline.com.cn",
+    "network:ip-api.com",
+    "network:ipwho.is",
+    "network:api.ip.sb"
+  ],
   "window": {
     "width": 390.0,
     "height": 104.0,
     "transparent": true,
     "blurred": true
   },
+  "has_settings": true,
+  "settings_schema": [
+    {
+      "key": "location",
+      "label": "天气城市",
+      "type": "text",
+      "description": "填写城市名（如 上海）、6 位行政区划 adcode，或填 auto 自动 IP 定位",
+      "placeholder": "auto",
+      "default": "auto"
+    },
+    {
+      "key": "updateIntervalMs",
+      "label": "天气刷新频率",
+      "type": "select",
+      "description": "选择自动拉取天气预报的间隔时间",
+      "options": ["600000", "1200000", "1800000", "3600000"],
+      "default": "1200000"
+    }
+  ],
   "settings": {
     "location": "auto",
-    "updateIntervalMs": 1200000
+    "updateIntervalMs": "1200000"
   }
 }

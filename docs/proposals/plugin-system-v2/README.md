@@ -1,6 +1,6 @@
 # 提案 PROP-004：插件系统 V2 — 控制面板统一设置中心与 JS 扩展沙箱升级
 
-> **当前状态**：方案评审中 (Review / RFC)  
+| **提案状态** | **已实现 (Implemented)** |  
 > **目标架构**：`widget-core` 依赖倒置内嵌视图协议 + `widget-ui` 控制面板自动注册设置菜单 + `gpui-shell` 宿主 SDK 与细粒度权限沙箱  
 > **核心原则**：保持「内置 Rust 原生插件 + 外部 QuickJS 沙箱扩展」双轨优势，全面收拢分散的设置弹窗，补齐社区扩展能力与安全边界
 
@@ -16,7 +16,7 @@
 2. **外部 JS 扩展缺少标准化设置页**：
    - `JsWidgetManifest` 中虽然预留了 `has_settings` 与 `settings` 字段，但 `JsPlugin` 未实现任何设置界面，外部 JS 插件用户只能手动编辑磁盘上的 `config.json` 或 `manifest.json`。
 3. **JS 宿主 SDK 能力过薄**：
-   - `crates/core/src/js_plugin/runtime.rs` 当前仅向 JS 暴露 `version()`、`app_name()`、`read_config(plugin_id)` 三个只读函数，缺少主题色板同步（`get_theme`）、配置回写（`write_config`）与受控桌面能力，导致外部 JS 插件难以融入全局 14 套皮肤体系，也无法持久化用户状态。
+   - `crates/core/src/js_plugin/runtime.rs` 当前仅向 JS 暴露 `version()`、`app_name()`、`read_config(plugin_id)` 三个只读函数，缺少主题色板同步（`get_theme`）、配置回写（`write_config`）与受控桌面能力，导致外部 JS 插件难以融入全局 16 套皮肤体系，也无法持久化用户状态。
 4. **权限隔离与开发体验待补强**：
    - 当前网络域名白名单将所有插件的 `network:<host>` 合并为一份全局白名单，且 `read_plugin_config(plugin_id)` 缺少路径穿越与归属校验，`runtime.rs` 中还硬编码了天气插件业务域名。
    - 外部扩展缺少本地开发目录热重载与独立 `.d.ts` 类型声明，社区开发调试门槛偏高。
@@ -49,23 +49,23 @@
 
 ## 4. 实施路线图 (Milestones)
 
-### Phase 1：控制面板统一设置中心与原生插件迁移（优先落地）
-- [ ] 在 `crates/core/src/lib.rs` 为 `Plugin` trait 新增 `fn build_settings_view(&self, window: &mut Window, cx: &mut App) -> Option<AnyView>`，并在 `crates/core/src/callbacks.rs` 新增 `BuildPluginSettingsViewCallback`。
-- [ ] 在 `crates/app/src/main.rs` 注册 `BuildPluginSettingsViewCallback`，根据 `plugin_id` 调度 `PluginManager` 构建设置视图。
-- [ ] 升级 `crates/ui/src/pages/settings/menu.rs` 与 `mod.rs`：扩展 `SettingsTab::Plugin(String)`，基于 `PluginList` 自动生成「小组件」动态分组并接入侧边栏搜索。
-- [ ] 在 `crates/ui/src/main_window.rs` 维护 `active_plugin_settings: Option<(String, AnyView)>` 缓存，避免切页重渲染丢失输入框焦点，并随主窗口销毁自动释放。
-- [ ] 移除 `crates/ui/src/pages/dashboard_widgets.rs` 中穿透按钮旁的弹窗设置按钮；将 `todo`、`stretchly`、`screen_translate` 的设置视图改造为无壳层内嵌组件（复用控制面板 `settings-page-scroll` 与 `active_theme(cx).panel`），废弃旧的独立弹窗入口。
+### Phase 1：控制面板统一设置中心与原生插件迁移（已完成）
+- [x] 在 `crates/core/src/lib.rs` 为 `Plugin` trait 新增 `fn build_settings_view(&self, window: &mut Window, cx: &mut App) -> Option<AnyView>`，并在 `crates/core/src/callbacks.rs` 新增 `BuildPluginSettingsViewCallback`。
+- [x] 在 `crates/app/src/main.rs` 注册 `BuildPluginSettingsViewCallback`，根据 `plugin_id` 调度 `PluginManager` 构建设置视图。
+- [x] 升级 `crates/ui/src/pages/settings/menu.rs` 与 `mod.rs`（并拆出 `menu_groups.rs`）：扩展 `SettingsTab::Plugin(String)`，基于 `PluginList` 自动生成「小组件」动态分组并接入侧边栏搜索。
+- [x] 在 `crates/ui/src/main_window.rs` 维护 `active_plugin_settings: Option<(String, AnyView)>` 缓存，避免切页重渲染丢失输入框焦点，并随主窗口销毁自动释放。
+- [x] 移除 `crates/ui/src/pages/dashboard_widgets.rs` 中穿透按钮旁的弹窗设置按钮；将 `todo`、`stretchly`、`screen_translate` 的设置视图改造为无壳层内嵌组件（复用 `settings_page_header` 与 `active_theme(cx).panel`），移除旧的 `win.remove_window()` 弹窗关闭逻辑。
 
-### Phase 2：JS 宿主 SDK 与 Schema 自动设置页
-- [ ] 在 `crates/core/src/js_plugin/manifest.rs` 新增 `settings_schema` 声明结构，并为 `JsPlugin` 实现 `build_settings_view`，支持文本、数字、开关、下拉选择、密码/Token 等常见表单控件自动渲染与 `config.json` 落盘。
-- [ ] 在 `crates/core/src/js_plugin/runtime.rs` 新增 `get_theme()`、`write_config()`，并加固 `read_plugin_config` / `write_plugin_config` 的 `plugin_id` 合法性校验（禁止 `..` 与路径分隔符）。
-- [ ] 清理 `runtime.rs` 中硬编码的高德/和风天气域名扫描逻辑，迁移至各天气扩展的 `manifest.json` 权限声明中。
+### Phase 2：JS 宿主 SDK 与 Schema 自动设置页（已完成）
+- [x] 在 `crates/core/src/js_plugin/manifest.rs` 新增 `settings_schema` 声明结构，新增 `settings_view.rs` 并为 `JsPlugin` 实现 `build_settings_view`，支持文本、数字、开关、下拉选择、密码/Token（`masked(true)` + `mask_toggle()`）自动渲染与原子落盘 `config.json`。
+- [x] 在 `crates/core/src/js_plugin/runtime.rs` 新增 `get_theme()`、`write_config()`、`open_url()`、`write_clipboard()`、`notify()`、`get_system_stats()`；通过 `gpui-shell 0.12.0` 原生 `Policy` 实现单插件实例级能力隔离，并加固 `config_store.rs` 防路径穿越、限制 `256 KB` 与 Windows `MoveFileExW` 原子替换。
+- [x] 清理 `runtime.rs` 中硬编码的高德/和风天气域名扫描逻辑，迁移至 `extensions/clock/manifest.json` 权限声明中（同步升级至 `v1.2.0` 并支持皮肤联动）。
 
-### Phase 3：权限授权、热重载与受控数据源
-- [ ] 在插件市场安装及外部扩展启用流程中展示 `permissions` 清单确认提示，隔离高风险能力（网络域名、剪贴板、通知、打开链接）。
-- [ ] 支持外部扩展“本地开发目录”注册与文件变更热重载（自动重新加载 `ShellRuntime` 并刷新对应小组件窗口），随仓库发布 `widget-rs.d.ts`。
-- [ ] 按需开放只读系统数据源（CPU/内存/网络速率等），通过 `permissions: ["system:stats"]` 受控授权。
+### Phase 3：权限授权、热重载与受控数据源（已完成）
+- [x] 在插件市场安装及更新流程中增加权限确认卡片（`widgets_permission_bar.rs`），隔离高风险能力（网络域名、剪贴板、通知、打开链接、系统状态）。
+- [x] 支持外部扩展“本地开发目录”注册（`dev_links.rs`）与 `gpui-shell` 原生 `ShellRuntime::watch` 文件变更热重载，并在 `docs/templates/js-widget-starter/` 发布 `widget-rs.d.ts` 与最小模板。
+- [x] 开放只读系统数据源（CPU/内存/运行时长，1 秒节流缓存），通过 `permissions: ["system:stats"]` 受控授权。
 
-### Phase 4：文档同步与 Harness 门禁验收
-- [ ] 更新 `docs/插件开发指南.md`、`docs/en/plugin-development-guide.md` 及 `docs/proposals/README.md` 中的设置页规范（由“独立弹窗”更新为“控制面板自动注册内嵌视图”）。
-- [ ] 通过 `scripts/harness_check.ps1` 全部门禁（单文件 `<= 400` 行、无 UI Emoji、遵守 `ui-page-scroll-guard` 与 `crate-dependency-direction`、0 warning）。
+### Phase 4：文档同步与 Harness 门禁验收（已完成）
+- [x] 更新 `docs/插件开发指南.md`、`docs/en/plugin-development-guide.md`、`docs/小组件规范.md`、`docs/en/widget-spec.md`、`docs/proposals/README.md` 与 `docs/en/proposals/README.md`。
+- [x] 通过 `scripts/harness_check.ps1` 全部门禁验证与构建测试。

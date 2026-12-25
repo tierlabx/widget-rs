@@ -124,7 +124,8 @@ plugins/* 或 crates/core/src/js_plugin
 
 ### 3.3 统一渲染规范与红线合规
 - **严守 `ui-page-scroll-guard`**：所有内嵌插件设置视图**不得**自建 `.overflow_y_scroll()` 或外层标题栏，统一由 `settings-page-scroll` 托管纵向滚动。
-- **顶部标题对齐**：每个插件设置视图顶部统一使用 `page_header(title, subtitle)`（或 `widget-core` 提供的统一标题原语），下方使用 `settings_section_header` + `settings_card`，色值全部读取 `widget_core::theme::active_theme(cx).panel`，确保浅色/深色/14 套皮肤全量一致。
+- **禁止调用 `win.remove_window()`**：内嵌视图运行在主控制面板窗口内，保存按钮严禁调用 `win.remove_window()`（否则会直接销毁控制面板主窗口），统一改为保存并展示内联提示文案。
+- **顶部标题对齐**：每个插件设置视图顶部统一使用 `settings_page_header(title, subtitle)`，下方使用 `settings_section_header` + `settings_card` + `settings_row`，色值全部读取 `widget_core::theme::active_theme(cx).panel`，确保浅色/深色/16 套皮肤全量一致。
 
 ---
 

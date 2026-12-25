@@ -10,26 +10,29 @@ pub fn render_preset_list(
     view: &TodoSettingsView,
     cx: &mut Context<TodoSettingsView>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let presets = view.data.reminder_presets.clone();
     div()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(px(8.0))
         .child(settings_section_header("提醒预设管理"))
         .child(if presets.is_empty() {
             settings_card()
-                .p(px(14.0))
+                .p(px(16.0))
                 .items_center()
                 .child(
                     div()
                         .text_xs()
-                        .text_color(rgb(0x8b949e))
+                        .text_color(t.text_muted)
                         .child("暂无预设，请在下方添加"),
                 )
                 .into_any_element()
         } else {
+            let hover_bg = t.bg_hover;
+            let danger_bg = widget_core::theme::with_alpha(t.danger, 0.16);
             settings_card()
-                .p(px(8.0))
+                .p(px(10.0))
                 .gap(px(6.0))
                 .children(presets.into_iter().enumerate().map(|(idx, p)| {
                     let p_id = p.id.clone();
@@ -45,11 +48,11 @@ pub fn render_preset_list(
                         .flex()
                         .justify_between()
                         .items_center()
-                        .px(px(10.0))
-                        .py(px(7.0))
-                        .rounded(px(6.0))
-                        .bg(rgba(0xffffff05))
-                        .hover(|s| s.bg(rgba(0xffffff0d)))
+                        .px(px(12.0))
+                        .py(px(8.0))
+                        .rounded(px(t.shape.radius_control))
+                        .bg(t.bg_elevated)
+                        .hover(move |s| s.bg(hover_bg))
                         .child(
                             div()
                                 .flex()
@@ -59,17 +62,19 @@ pub fn render_preset_list(
                                     div()
                                         .text_sm()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(0x58a6ff))
+                                        .text_color(t.accent)
                                         .child(p.label),
                                 )
                                 .child(
                                     div()
-                                        .px(px(5.0))
-                                        .py(px(1.0))
-                                        .rounded(px(3.0))
+                                        .px(px(6.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
                                         .text_xs()
-                                        .text_color(rgb(0x8b949e))
-                                        .bg(rgba(0xffffff08))
+                                        .text_color(t.text_secondary)
+                                        .bg(t.bg_surface)
+                                        .border_1()
+                                        .border_color(t.border_subtle)
                                         .child(rule_type),
                                 ),
                         )
@@ -82,8 +87,8 @@ pub fn render_preset_list(
                                 .items_center()
                                 .rounded(px(4.0))
                                 .cursor_pointer()
-                                .text_color(rgb(0x8b949e))
-                                .hover(|s| s.bg(rgba(0xff4d4d25)).text_color(rgb(0xff6b6b)))
+                                .text_color(t.text_muted)
+                                .hover(move |s| s.bg(danger_bg).text_color(t.danger))
                                 .id(ElementId::Name(format!("del-preset-{idx}").into()))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.data.delete_preset(&p_id);
@@ -101,6 +106,7 @@ pub fn render_add_card(
     view: &TodoSettingsView,
     cx: &mut Context<TodoSettingsView>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let p_type = view.new_preset_type;
     let rel_mins = view.new_relative_mins;
     let d_hour = view.new_daily_hour;
@@ -110,12 +116,12 @@ pub fn render_add_card(
     div()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(px(8.0))
         .child(settings_section_header("添加新提醒预设"))
         .child(
             settings_card()
-                .p(px(14.0))
-                .gap(px(10.0))
+                .p(px(16.0))
+                .gap(px(12.0))
                 .child(
                     div()
                         .flex()
@@ -129,7 +135,12 @@ pub fn render_add_card(
                         .flex()
                         .items_center()
                         .justify_between()
-                        .child(div().text_xs().text_color(rgb(0x8b949e)).child("提前时间:"))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(t.text_secondary)
+                                .child("提前时间:"),
+                        )
                         .child(
                             div()
                                 .flex()
@@ -148,7 +159,7 @@ pub fn render_add_card(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(0xf0f6fc))
+                                        .text_color(t.text_primary)
                                         .child(format!("{rel_mins} 分钟后")),
                                 )
                                 .child(render_step_btn(
@@ -169,7 +180,7 @@ pub fn render_add_card(
                         .child(
                             div()
                                 .text_xs()
-                                .text_color(rgb(0x8b949e))
+                                .text_color(t.text_secondary)
                                 .child("提醒时刻 (时:分):"),
                         )
                         .child(
@@ -189,7 +200,7 @@ pub fn render_add_card(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(0xf0f6fc))
+                                        .text_color(t.text_primary)
                                         .child(format!("{:02}:{:02}", d_hour, d_min)),
                                 )
                                 .child(render_step_btn(
@@ -206,7 +217,12 @@ pub fn render_add_card(
                         .flex()
                         .items_center()
                         .justify_between()
-                        .child(div().text_xs().text_color(rgb(0x8b949e)).child("催办间隔:"))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(t.text_secondary)
+                                .child("催办间隔:"),
+                        )
                         .child(
                             div()
                                 .flex()
@@ -225,7 +241,7 @@ pub fn render_add_card(
                                     div()
                                         .text_xs()
                                         .font_weight(FontWeight::MEDIUM)
-                                        .text_color(rgb(0xf0f6fc))
+                                        .text_color(t.text_primary)
                                         .child(format!("每 {int_mins} 分钟")),
                                 )
                                 .child(render_step_btn(
@@ -243,17 +259,20 @@ pub fn render_add_card(
                 .child(
                     div()
                         .w_full()
-                        .py(px(7.0))
+                        .py(px(8.0))
                         .flex()
                         .justify_center()
                         .items_center()
-                        .rounded(px(6.0))
+                        .rounded(px(t.shape.radius_control))
                         .cursor_pointer()
-                        .bg(rgba(0x23863640))
-                        .text_color(rgb(0x3fb950))
+                        .bg(t.accent_soft)
+                        .text_color(t.accent)
                         .border_1()
-                        .border_color(rgba(0x23863680))
-                        .hover(|s| s.bg(rgba(0x23863660)))
+                        .border_color(widget_core::theme::with_alpha(t.accent, 0.4))
+                        .hover({
+                            let h = widget_core::theme::with_alpha(t.accent, 0.26);
+                            move |s| s.bg(h)
+                        })
                         .id("btn-add-preset-confirm")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.add_current_preset(cx);
@@ -274,15 +293,20 @@ fn render_step_btn(
     on_click: impl Fn(&mut TodoSettingsView, &mut Context<TodoSettingsView>) + 'static,
     cx: &mut Context<TodoSettingsView>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
+    let hover_bg = t.bg_hover;
     div()
-        .w(px(24.0))
-        .h(px(24.0))
+        .w(px(26.0))
+        .h(px(26.0))
         .flex()
         .justify_center()
         .items_center()
         .rounded(px(4.0))
-        .bg(rgba(0xffffff10))
-        .hover(|s| s.bg(rgba(0xffffff20)))
+        .bg(t.bg_elevated)
+        .border_1()
+        .border_color(t.border)
+        .text_color(t.text_primary)
+        .hover(move |s| s.bg(hover_bg))
         .cursor_pointer()
         .id(id)
         .on_click(cx.listener(move |this, _, _, cx| {
@@ -299,24 +323,26 @@ fn render_type_tab(
     label: &'static str,
     cx: &mut Context<TodoSettingsView>,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let is_sel = view.new_preset_type == idx;
     div()
-        .px(px(8.0))
-        .py(px(4.0))
-        .rounded(px(4.0))
+        .px(px(10.0))
+        .py(px(5.0))
+        .rounded(px(t.shape.radius_control))
         .cursor_pointer()
         .text_xs()
-        .text_color(if is_sel { rgb(0xffffff) } else { rgb(0x8b949e) })
-        .bg(if is_sel {
-            rgba(0x38bdf835)
+        .font_weight(if is_sel {
+            FontWeight::SEMIBOLD
         } else {
-            rgba(0xffffff08)
+            FontWeight::NORMAL
         })
+        .text_color(if is_sel { t.accent } else { t.text_secondary })
+        .bg(if is_sel { t.accent_soft } else { t.bg_elevated })
         .border_1()
         .border_color(if is_sel {
-            rgb(0x38bdf8)
+            widget_core::theme::with_alpha(t.accent, 0.45)
         } else {
-            rgba(0xffffff10)
+            t.border_subtle
         })
         .id(id)
         .on_click(cx.listener(move |this, _, _, cx| {

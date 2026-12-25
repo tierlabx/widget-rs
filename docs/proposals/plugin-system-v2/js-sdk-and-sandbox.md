@@ -30,7 +30,7 @@ declare module "widget-rs" {
   export function version(): string;
   export function app_name(): string;
 
-  /** 主题联动：读取当前小组件语义色板，使外部插件融入 14 套皮肤与纯透明浮空态 */
+  /** 主题联动：读取当前小组件语义色板，使外部插件融入 16 套皮肤与纯透明浮空态 */
   export function get_theme(): WidgetThemeSnapshot;
 
   /** 插件私有配置读写：强制限定在当前插件自身目录的 config.json */
@@ -57,7 +57,8 @@ declare module "widget-rs" {
 - **加固方案**：
   1. 封装 `validate_plugin_id(id: &str) -> bool`：仅允许 `[a-zA-Z0-9_-]`，严禁空串、`.`、`..`、`/`、`\` 及盘符冒号。
   2. 写入 `config.json` 时限制单文件最大体积（如 `256 KB`）并校验合法 JSON，采用临时文件 + `rename` 原子写盘，防止配置损坏。
-  3. 后续随着 `gpui-shell` 支持按插件实例隔离上下文，进一步移除 `plugin_id` 入参，由宿主隐式绑定当前插件身份。
+  3. 在加载每个 JS 插件时，利用 `gpui-shell 0.12.0` 原生 `Policy` 机制为每个插件绑定独立冻结的 `Capabilities` 与 `HostModule("widget-rs")`，实现插件间域名白名单、配置读写与桌面能力零串权。
+4. Windows 平台使用 `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)` 实现对已有 `config.json` 的原子覆盖替换。
 
 ### 2.2 权限模型规范化与去硬编码
 - **清理宿主业务耦合**：移除 `runtime.rs` 中写死的高德、和风天气域名列表以及 `.qweatherapi.com` 字符串扫描逻辑；将所需域名明确写回对应天气插件的 `manifest.json` 的 `permissions` 字段中。

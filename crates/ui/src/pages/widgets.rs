@@ -24,6 +24,7 @@ pub fn render_widgets_content(
     anim_token: u32,
     search_input: &Option<Entity<InputState>>,
     confirm_uninstall_id: &Option<String>,
+    pending_permission_plugin: &Option<(widget_core::marketplace::MarketplacePlugin, bool)>,
     cx: &mut Context<crate::main_window::MainWindow>,
 ) -> Vec<gpui::AnyElement> {
     let items = build_catalog_items(cx);
@@ -87,6 +88,14 @@ pub fn render_widgets_content(
 
     if let Some(banner) = render_market_banners(cx) {
         elements.push(banner);
+    }
+
+    if let Some((plugin, is_update)) = pending_permission_plugin {
+        elements.push(
+            crate::pages::widgets_permission_bar::render_permission_confirm_card(
+                plugin, *is_update, cx,
+            ),
+        );
     }
 
     if filtered_items.is_empty() {
@@ -219,6 +228,9 @@ fn render_extension_actions(cx: &mut Context<crate::main_window::MainWindow>) ->
     let open_dir_cb = cx
         .try_global::<widget_core::OpenExtensionsDirCallback>()
         .cloned();
+    let link_dev_cb = cx
+        .try_global::<widget_core::LinkDevExtensionCallback>()
+        .cloned();
     let reload_cb = cx
         .try_global::<widget_core::ReloadExtensionsCallback>()
         .cloned();
@@ -232,6 +244,34 @@ fn render_extension_actions(cx: &mut Context<crate::main_window::MainWindow>) ->
         .flex()
         .items_center()
         .gap(px(6.0))
+        .child(
+            div()
+                .id("btn-link-dev-extension")
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .px(px(10.0))
+                .py(px(6.0))
+                .rounded(px(6.0))
+                .cursor_pointer()
+                .bg(t.bg_elevated)
+                .border_1()
+                .border_color(t.border)
+                .text_color(t.text_secondary)
+                .hover(move |s| s.bg(hover_bg).text_color(text_primary))
+                .on_click(move |_, _, cx| {
+                    if let Some(cb) = &link_dev_cb {
+                        (cb.0)(cx);
+                    }
+                })
+                .child(gpui_component::Icon::new(gpui_component::IconName::Plus).size(px(14.0)))
+                .child(
+                    div()
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .child("链接开发目录"),
+                ),
+        )
         .child(
             div()
                 .id("btn-open-extensions-dir")

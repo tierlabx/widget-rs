@@ -102,14 +102,9 @@ impl Plugin for StretchlyWidgetPlugin {
         println!("[stretchly] on_unload: 已清理所有全局状态");
     }
 
-    fn build_settings_window(&self, cx: &mut App) {
-        let options = widget_core::default_settings_window_options(cx, (420.0, 740.0));
-
-        cx.open_window(options, |window, cx| {
-            let view = cx.new(|cx| StretchlySettingsView::new(window, cx));
-            cx.new(|cx| gpui_component::Root::new(view, window, cx))
-        })
-        .unwrap();
+    fn build_settings_view(&self, window: &mut Window, cx: &mut App) -> Option<AnyView> {
+        let view = cx.new(|cx| StretchlySettingsView::new(window, cx));
+        Some(view.into())
     }
 
     fn has_settings(&self) -> bool {

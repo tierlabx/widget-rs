@@ -23,8 +23,10 @@ pub struct MainWindow {
     pub nav_page: NavPage,
     pub settings_tab: SettingsTab,
     pub settings_search_input: Option<Entity<InputState>>,
-    pub settings_collapsed_groups: [bool; 3],
-    pub settings_anim_tokens: [u32; 3],
+    pub settings_collapsed_groups: [bool; 4],
+    pub settings_anim_tokens: [u32; 4],
+    pub active_plugin_settings: Option<(String, AnyView)>,
+    pub pending_permission_plugin: Option<(widget_core::marketplace::MarketplacePlugin, bool)>,
     pub widgets_filter: crate::pages::widgets::WidgetsFilter,
     pub widgets_anim_token: u32,
     pub widgets_search_input: Option<Entity<InputState>>,
@@ -49,8 +51,10 @@ impl MainWindow {
             nav_page: NavPage::Dashboard,
             settings_tab: SettingsTab::General,
             settings_search_input: None,
-            settings_collapsed_groups: [false; 3],
-            settings_anim_tokens: [0; 3],
+            settings_collapsed_groups: [false; 4],
+            settings_anim_tokens: [0; 4],
+            active_plugin_settings: None,
+            pending_permission_plugin: None,
             widgets_filter: crate::pages::widgets::WidgetsFilter::All,
             widgets_anim_token: 0,
             widgets_search_input: None,
@@ -134,7 +138,40 @@ impl Render for MainWindow {
             .try_global::<widget_core::UIState>()
             .is_some_and(|s| s.is_edit_mode);
         let nav_page = self.nav_page;
-        let settings_tab = self.settings_tab;
+
+        // 维护内嵌插件设置视图缓存：卸载/停用时自动回退至通用设置，切页时释放视图句柄
+        if nav_page != NavPage::Settings {
+            self.active_plugin_settings = None;
+        } else if let SettingsTab::Plugin(ref pid) = self.settings_tab {
+            let valid = cx
+                .try_global::<widget_core::PluginList>()
+                .is_some_and(|list| {
+                    list.0
+                        .iter()
+                        .any(|m| m.id.as_ref() == pid && m.has_settings)
+                })
+                && cx
+                    .try_global::<widget_core::UIState>()
+                    .is_none_or(|s| s.is_plugin_loaded(pid));
+            if !valid {
+                self.settings_tab = SettingsTab::General;
+                self.active_plugin_settings = None;
+            } else if self
+                .active_plugin_settings
+                .as_ref()
+                .is_none_or(|(cached_id, _)| cached_id != pid)
+            {
+                let pid_owned = pid.clone();
+                let builder = cx
+                    .try_global::<widget_core::BuildPluginSettingsViewCallback>()
+                    .cloned();
+                let view = builder.and_then(|cb| (cb.0)(&pid_owned, window, cx));
+                self.active_plugin_settings = view.map(|v| (pid_owned, v));
+            }
+        } else {
+            self.active_plugin_settings = None;
+        }
+        let settings_tab = self.settings_tab.clone();
 
         let is_maximized = if let Ok(h) = window.window_handle() {
             if let RawWindowHandle::Win32(h) = h.as_raw() {
@@ -206,11 +243,12 @@ impl Render for MainWindow {
                                 self.widgets_anim_token,
                                 &self.widgets_search_input,
                                 &self.confirm_uninstall_id,
+                                &self.pending_permission_plugin,
                                 cx,
                             ))
                             .into_any_element(),
                         NavPage::Settings => render_settings_page(
-                            settings_tab,
+                            &settings_tab,
                             &self.settings_search_input,
                             &self.marketplace_url_input,
                             &self.wallpaper_path_input,
@@ -219,6 +257,7 @@ impl Render for MainWindow {
                             self.logs_snapshot.as_ref(),
                             self.hovered_skin_id.as_deref(),
                             self.theme_export_notice.as_deref(),
+                            self.active_plugin_settings.as_ref(),
                             cx,
                         )
                         .into_any_element(),

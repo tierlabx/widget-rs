@@ -319,3 +319,56 @@ pub fn show_window_hwnd(hwnd: isize, visible: bool) {
         }
     }
 }
+
+// ─── 线程安全 HWND 存储 ────────────────────────────────────────────────────────
+// 进程级安全存储，支持多线程与 GPUI 异步上下文精准访问
+
+use std::collections::HashMap;
+use std::sync::RwLock;
+
+static PLUGIN_HWNDS: RwLock<Option<HashMap<String, isize>>> = RwLock::new(None);
+static ALL_PLUGIN_HWND_LIST: RwLock<Vec<isize>> = RwLock::new(Vec::new());
+
+/// 注册插件 HWND（由 app crate 在 HWND 提取后调用）
+pub fn register_plugin_hwnd(id: &str, hwnd: isize) {
+    if let Ok(mut lock) = PLUGIN_HWNDS.write() {
+        lock.get_or_insert_with(HashMap::new)
+            .insert(id.to_string(), hwnd);
+    }
+    if let Ok(mut list) = ALL_PLUGIN_HWND_LIST.write() {
+        if !list.contains(&hwnd) {
+            list.push(hwnd);
+        }
+    }
+}
+
+/// 注销插件 HWND（由 app crate 在插件卸载时调用）
+pub fn unregister_plugin_hwnd(id: &str) {
+    let old_hwnd = if let Ok(mut lock) = PLUGIN_HWNDS.write() {
+        lock.as_mut().and_then(|m| m.remove(id))
+    } else {
+        None
+    };
+    if let Some(hwnd) = old_hwnd {
+        if let Ok(mut list) = ALL_PLUGIN_HWND_LIST.write() {
+            list.retain(|h| *h != hwnd);
+        }
+    }
+}
+
+/// 获取指定插件的 HWND
+pub fn get_plugin_hwnd(id: &str) -> isize {
+    PLUGIN_HWNDS
+        .read()
+        .ok()
+        .and_then(|lock| lock.as_ref().and_then(|m| m.get(id).copied()))
+        .unwrap_or(0)
+}
+
+/// 获取所有插件的 HWND 列表（用于批量操作）
+pub fn get_all_plugin_hwnds() -> Vec<isize> {
+    ALL_PLUGIN_HWND_LIST
+        .read()
+        .map(|list| list.clone())
+        .unwrap_or_default()
+}

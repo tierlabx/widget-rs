@@ -34,6 +34,41 @@ impl Default for JsWindowConfig {
     }
 }
 
+/// JS 插件自动设置表单字段类型
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum JsSettingFieldType {
+    #[default]
+    Text,
+    Number,
+    Boolean,
+    Select,
+    Secret,
+}
+
+/// JS 插件自动设置表单字段声明（对应 manifest.json 中的 `settings_schema` 数组项）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JsSettingField {
+    pub key: String,
+    pub label: String,
+    #[serde(default, rename = "type")]
+    pub field_type: JsSettingFieldType,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub placeholder: Option<String>,
+    #[serde(default)]
+    pub default: serde_json::Value,
+    #[serde(default)]
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+    #[serde(default)]
+    pub step: Option<f64>,
+}
+
 /// JS 小部件清单配置（对应 manifest.json / widget.json / gpui-shell.json）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsWidgetManifest {
@@ -53,16 +88,19 @@ pub struct JsWidgetManifest {
     pub window: JsWindowConfig,
     #[serde(default)]
     pub has_settings: bool,
+    /// 可选的声明式设置表单 Schema（非空时宿主自动在控制面板「设置 → 小组件」生成原生表单）
+    #[serde(default)]
+    pub settings_schema: Vec<JsSettingField>,
     /// 插件分类标签
     #[serde(default)]
     pub tags: Vec<String>,
-    /// 插件权限声明（如 network:fetch / network:<host>）
+    /// 插件权限声明（如 network:<host> / desktop:open_url / desktop:clipboard_write / desktop:notify / system:stats）
     #[serde(default)]
     pub permissions: Vec<String>,
     /// 插件主页或文档链接
     #[serde(default)]
     pub homepage: Option<String>,
-    /// 插件私有用户自定义配置
+    /// 插件私有用户自定义配置默认值
     #[serde(default)]
     pub settings: serde_json::Value,
     /// 插件根目录的绝对路径（运行时填充）
@@ -109,6 +147,11 @@ impl JsWidgetManifest {
         Ok(manifest)
     }
 
+    /// 是否具备可在控制面板渲染的有效自动设置表单
+    pub fn has_effective_settings(&self) -> bool {
+        !self.settings_schema.is_empty()
+    }
+
     /// 解析图标名称为 GPUI Component 的 IconName
     pub fn parse_icon(&self) -> IconName {
         crate::marketplace::parse_icon_name(&self.icon)
@@ -134,18 +177,31 @@ mod tests {
         let manifest: JsWidgetManifest = serde_json::from_str(json).unwrap();
         assert_eq!(manifest.id, "test_clock");
         assert_eq!(manifest.entry, "index.js");
+        assert!(!manifest.has_effective_settings());
     }
 
     #[test]
-    fn test_manifest_deserialization_with_main_alias() {
+    fn test_manifest_deserialization_with_settings_schema() {
         let json = r#"{
-            "id": "test_clock",
-            "name": "测试时钟",
-            "main": "bundle.js"
+            "id": "weather_demo",
+            "name": "天气示例",
+            "has_settings": true,
+            "settings_schema": [
+                { "key": "city", "label": "城市", "type": "text", "default": "上海" },
+                { "key": "api_key", "label": "API Key", "type": "secret", "default": "" },
+                { "key": "unit", "label": "单位", "type": "select", "options": ["C", "F"], "default": "C" },
+                { "key": "show_sec", "label": "显示秒数", "type": "boolean", "default": true },
+                { "key": "interval", "label": "刷新秒数", "type": "number", "default": 60, "min": 10, "max": 3600 }
+            ]
         }"#;
         let manifest: JsWidgetManifest = serde_json::from_str(json).unwrap();
-        assert_eq!(manifest.id, "test_clock");
-        assert_eq!(manifest.entry, "bundle.js");
+        assert!(manifest.has_effective_settings());
+        assert_eq!(manifest.settings_schema.len(), 5);
+        assert_eq!(
+            manifest.settings_schema[1].field_type,
+            JsSettingFieldType::Secret
+        );
+        assert_eq!(manifest.settings_schema[2].options, vec!["C", "F"]);
     }
 
     #[test]

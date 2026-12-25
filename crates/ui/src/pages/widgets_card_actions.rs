@@ -65,71 +65,123 @@ pub fn render_header_actions(
     }
 
     if let Some(root_dir) = item.root_dir.clone() {
-        let pid = item.id.clone();
-        actions = actions.child(
-            div()
-                .id(ElementId::Name(format!("open-dir-{}", pid).into()))
-                .p(px(4.0))
-                .rounded(px(4.0))
-                .cursor_pointer()
-                .text_color(rgb(0x8b949e))
-                .hover(|s| s.bg(rgba(0xffffff12)).text_color(rgb(0xffffff)))
-                .on_click(move |_, _, cx| {
-                    if let Some(cb) = cx
-                        .try_global::<widget_core::OpenPluginDirCallback>()
-                        .cloned()
-                    {
-                        (cb.0)(cx, root_dir.clone());
-                    }
-                })
-                .child(gpui_component::Icon::new(gpui_component::IconName::Folder).size(px(13.0))),
-        );
+        actions = actions.child(icon_action_btn(
+            format!("open-dir-{}", item.id),
+            gpui_component::IconName::Folder,
+            rgb(0x8b949e),
+            rgba(0xffffff12),
+            rgb(0xffffff),
+            move |cx| {
+                if let Some(cb) = cx
+                    .try_global::<widget_core::OpenPluginDirCallback>()
+                    .cloned()
+                {
+                    (cb.0)(cx, root_dir.clone());
+                }
+            },
+        ));
     }
 
     if let Some(url) = item.homepage.clone() {
-        let pid = item.id.clone();
-        actions = actions.child(
-            div()
-                .id(ElementId::Name(format!("open-home-{}", pid).into()))
-                .p(px(4.0))
-                .rounded(px(4.0))
-                .cursor_pointer()
-                .text_color(rgb(0x8b949e))
-                .hover(|s| s.bg(rgba(0xffffff12)).text_color(rgb(0xffffff)))
-                .on_click(move |_, _, _| {
-                    let _ = open::that(&url);
-                })
-                .child(
-                    gpui_component::Icon::new(gpui_component::IconName::ExternalLink)
-                        .size(px(13.0)),
-                ),
-        );
+        actions = actions.child(icon_action_btn(
+            format!("open-home-{}", item.id),
+            gpui_component::IconName::ExternalLink,
+            rgb(0x8b949e),
+            rgba(0xffffff12),
+            rgb(0xffffff),
+            move |_| {
+                let _ = open::that(&url);
+            },
+        ));
     }
 
     if item.is_external && item.is_registered_locally {
-        let pid = item.id.clone();
-        let ask_confirm = cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.confirm_uninstall_id = Some(pid.clone());
-            cx.notify();
-        });
-        actions = actions.child(
-            div()
-                .id(ElementId::Name(format!("ask-uninstall-{}", item.id).into()))
-                .p(px(4.0))
-                .rounded(px(4.0))
-                .cursor_pointer()
-                .text_color(rgb(0x8b949e))
-                .hover(|s| s.bg(rgba(0xe8112328)).text_color(rgb(0xfca5a5)))
-                .on_click(ask_confirm)
-                .child(gpui_component::Icon::new(gpui_component::IconName::Delete).size(px(13.0))),
-        );
+        let pid_reload = item.id.clone();
+        actions = actions.child(icon_action_btn(
+            format!("reload-ext-{}", pid_reload),
+            gpui_component::IconName::Redo,
+            rgb(0x8b949e),
+            rgba(0xffffff12),
+            rgb(0xffffff),
+            move |cx| {
+                if let Some(cb) = cx
+                    .try_global::<widget_core::ReloadSingleExtensionCallback>()
+                    .cloned()
+                {
+                    let pid = pid_reload.clone();
+                    cx.defer(move |cx| (cb.0)(cx, &pid));
+                }
+            },
+        ));
+
+        if item.is_dev_link {
+            if let Some(dev_dir) = item.root_dir.clone() {
+                actions = actions.child(icon_action_btn(
+                    format!("unlink-dev-{}", item.id),
+                    gpui_component::IconName::Close,
+                    rgb(0xfbbf24),
+                    rgba(0xf59e0b25),
+                    rgb(0xfde68a),
+                    move |cx| {
+                        if let Some(cb) = cx
+                            .try_global::<widget_core::UnlinkDevExtensionCallback>()
+                            .cloned()
+                        {
+                            let d = dev_dir.clone();
+                            cx.defer(move |cx| (cb.0)(cx, d));
+                        }
+                    },
+                ));
+            }
+        } else {
+            let pid = item.id.clone();
+            let ask_confirm = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.confirm_uninstall_id = Some(pid.clone());
+                cx.notify();
+            });
+            actions = actions.child(
+                div()
+                    .id(ElementId::Name(format!("ask-uninstall-{}", item.id).into()))
+                    .p(px(4.0))
+                    .rounded(px(4.0))
+                    .cursor_pointer()
+                    .text_color(rgb(0x8b949e))
+                    .hover(|s| s.bg(rgba(0xe8112328)).text_color(rgb(0xfca5a5)))
+                    .on_click(ask_confirm)
+                    .child(
+                        gpui_component::Icon::new(gpui_component::IconName::Delete).size(px(13.0)),
+                    ),
+            );
+        }
     }
 
     actions
 }
 
+fn icon_action_btn(
+    id: String,
+    icon: gpui_component::IconName,
+    fg: Rgba,
+    hover_bg: Rgba,
+    hover_fg: Rgba,
+    on_click: impl Fn(&mut App) + 'static,
+) -> impl IntoElement {
+    div()
+        .id(ElementId::Name(id.into()))
+        .p(px(4.0))
+        .rounded(px(4.0))
+        .cursor_pointer()
+        .text_color(fg)
+        .hover(move |s| s.bg(hover_bg).text_color(hover_fg))
+        .on_click(move |_, _, cx| on_click(cx))
+        .child(gpui_component::Icon::new(icon).size(px(13.0)))
+}
+
 /// 渲染卡片底部主操作区（下载/校验/解压进度、重试、更新、获取、启用或已安装状态）
-pub fn render_footer_action(item: &WidgetCatalogItem) -> gpui::AnyElement {
+pub fn render_footer_action(
+    item: &WidgetCatalogItem,
+    cx: &mut Context<crate::main_window::MainWindow>,
+) -> gpui::AnyElement {
     match &item.install_status {
         Some(PluginInstallStatus::Downloading { percent, stage }) => {
             return render_progress_pill(*percent, stage.clone()).into_any_element();
@@ -175,25 +227,13 @@ pub fn render_footer_action(item: &WidgetCatalogItem) -> gpui::AnyElement {
     if item.has_update {
         if let Some(mkt) = item.marketplace.clone() {
             let label = format!("更新 v{}", mkt.version.trim_start_matches('v'));
-            return Button::new(format!("update-{}", item.id), label)
-                .variant(ButtonVariant::Default)
-                .icon(gpui_component::IconName::ArrowDown)
-                .on_click(move |_, _, cx| {
-                    install_marketplace_plugin(mkt.clone(), true, cx);
-                })
-                .into_any_element();
+            return install_or_confirm_btn(format!("update-{}", item.id), label, mkt, true, cx);
         }
     }
 
     if !item.is_registered_locally {
         if let Some(mkt) = item.marketplace.clone() {
-            return Button::new(format!("install-{}", item.id), "获取")
-                .variant(ButtonVariant::Default)
-                .icon(gpui_component::IconName::ArrowDown)
-                .on_click(move |_, _, cx| {
-                    install_marketplace_plugin(mkt.clone(), false, cx);
-                })
-                .into_any_element();
+            return install_or_confirm_btn(format!("install-{}", item.id), "获取", mkt, false, cx);
         }
     }
 
@@ -220,6 +260,29 @@ pub fn render_footer_action(item: &WidgetCatalogItem) -> gpui::AnyElement {
         enable_local_plugin(&pid, cx);
     })
     .into_any_element()
+}
+
+fn install_or_confirm_btn(
+    id: String,
+    label: impl Into<SharedString>,
+    mkt: widget_core::marketplace::MarketplacePlugin,
+    is_update: bool,
+    cx: &mut Context<crate::main_window::MainWindow>,
+) -> gpui::AnyElement {
+    let has_perms = !mkt.permissions.is_empty();
+    let handler = cx.listener(move |this, _: &ClickEvent, _, cx| {
+        if has_perms {
+            this.pending_permission_plugin = Some((mkt.clone(), is_update));
+            cx.notify();
+        } else {
+            install_marketplace_plugin(mkt.clone(), is_update, cx);
+        }
+    });
+    Button::new(id, label)
+        .variant(ButtonVariant::Default)
+        .icon(gpui_component::IconName::ArrowDown)
+        .on_click(handler)
+        .into_any_element()
 }
 
 fn render_progress_pill(percent: u8, stage: SharedString) -> impl IntoElement {

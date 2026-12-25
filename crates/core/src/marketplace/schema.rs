@@ -198,16 +198,31 @@ pub fn format_size_bytes(bytes: u64) -> String {
 /// 将权限标识格式化为面向用户的中文说明
 pub fn format_permission_label(perm: &str) -> String {
     let trimmed = perm.trim();
-    if trimmed.eq_ignore_ascii_case("network:fetch") || trimmed.eq_ignore_ascii_case("network") {
+    let lower = trimmed.to_ascii_lowercase();
+    if lower == "network:fetch" || lower == "network" {
         return "网络请求".to_string();
     }
-    if let Some(host) = trimmed.strip_prefix("network:") {
+    if let Some(host) = lower.strip_prefix("network:") {
         if !host.is_empty() {
-            return format!("网络: {host}");
+            return format!("网络访问: {host}");
         }
     }
-    if trimmed.eq_ignore_ascii_case("storage") {
-        return "本地存储".to_string();
+    match lower.as_str() {
+        "storage" => "本地存储".to_string(),
+        "desktop:open_url" => "打开外部网页 (http/https)".to_string(),
+        "desktop:clipboard_write" => "写入系统剪贴板".to_string(),
+        "desktop:notify" => "发送系统桌面通知".to_string(),
+        "system:stats" => "只读系统状态 (CPU/内存/运行时长)".to_string(),
+        _ => trimmed.to_string(),
     }
-    trimmed.to_string()
+}
+
+/// 判断某权限是否属于需要用户重点知情确认的敏感能力
+pub fn is_sensitive_permission(perm: &str) -> bool {
+    let lower = perm.trim().to_ascii_lowercase();
+    lower.starts_with("network:")
+        || matches!(
+            lower.as_str(),
+            "desktop:open_url" | "desktop:clipboard_write" | "desktop:notify" | "system:stats"
+        )
 }

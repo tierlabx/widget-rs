@@ -1,29 +1,21 @@
 use gpui::prelude::FluentBuilder;
 use gpui::*;
-use raw_window_handle::HasWindowHandle;
+use widget_core::{settings_card, settings_row};
 
 use crate::model::StretchlyStats;
 use crate::settings_view::{StretchlyLiveStats, StretchlySettingsView};
 
-pub(super) fn section_header(label: &str) -> impl IntoElement {
-    div()
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(rgba(0x94a3b899))
-        .pt(px(10.0))
-        .pb(px(4.0))
-        .child(label.to_string())
-}
-
 pub(super) fn stat_chip(label: &str, value: u32, color: Rgba) -> impl IntoElement {
+    let t = widget_core::theme::current_panel_palette();
     div()
         .flex()
         .flex_col()
         .items_center()
+        .gap(px(2.0))
         .child(
             div()
                 .text_xs()
-                .text_color(rgba(0x94a3b880u32))
+                .text_color(t.text_muted)
                 .child(label.to_string()),
         )
         .child(
@@ -45,22 +37,17 @@ pub(super) fn render_number_input(
     min_display: u64,
     max_display: u64,
     step_display: u64,
+    has_border_bottom: bool,
     cx: &mut Context<StretchlySettingsView>,
     on_change: impl Fn(&mut StretchlySettingsView, u64, &mut Context<StretchlySettingsView>) + 'static,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let display_val = value / multiplier;
     let on_minus = std::rc::Rc::new(on_change);
     let on_plus = on_minus.clone();
+    let hover_bg = t.bg_hover;
 
-    div()
-        .flex()
-        .justify_between()
-        .items_center()
-        .w_full()
-        .px(px(12.0))
-        .py(px(8.0))
-        .rounded(px(8.0))
-        .bg(rgba(0xffffff05))
+    settings_row(has_border_bottom)
         .child(
             div()
                 .flex()
@@ -69,13 +56,14 @@ pub(super) fn render_number_input(
                 .child(
                     div()
                         .text_sm()
-                        .text_color(rgb(0xf2f2f2))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(t.text_primary)
                         .child(label.to_string()),
                 )
                 .child(
                     div()
                         .text_xs()
-                        .text_color(rgba(0x94a3b870))
+                        .text_color(t.text_secondary)
                         .child(unit_desc.to_string()),
                 ),
         )
@@ -88,16 +76,18 @@ pub(super) fn render_number_input(
                 .child(
                     div()
                         .id(SharedString::from(format!("{}-minus", id_prefix)))
-                        .w(px(26.0))
-                        .h(px(26.0))
+                        .w(px(28.0))
+                        .h(px(28.0))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(5.0))
-                        .bg(rgba(0xffffff10))
-                        .hover(|s| s.bg(rgba(0xffffff22)))
+                        .rounded(px(t.shape.radius_control))
+                        .bg(t.bg_elevated)
+                        .border_1()
+                        .border_color(t.border)
+                        .hover(move |s| s.bg(hover_bg))
                         .cursor_pointer()
-                        .child(div().text_sm().text_color(rgb(0xffffff)).child("-"))
+                        .child(div().text_sm().text_color(t.text_primary).child("-"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if display_val > min_display {
                                 let v = display_val.saturating_sub(step_display).max(min_display);
@@ -107,27 +97,29 @@ pub(super) fn render_number_input(
                 )
                 .child(
                     div()
-                        .w(px(36.0))
+                        .w(px(40.0))
                         .flex()
                         .justify_center()
                         .text_sm()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0x00d992))
+                        .text_color(t.accent)
                         .child(display_val.to_string()),
                 )
                 .child(
                     div()
                         .id(SharedString::from(format!("{}-plus", id_prefix)))
-                        .w(px(26.0))
-                        .h(px(26.0))
+                        .w(px(28.0))
+                        .h(px(28.0))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(5.0))
-                        .bg(rgba(0xffffff10))
-                        .hover(|s| s.bg(rgba(0xffffff22)))
+                        .rounded(px(t.shape.radius_control))
+                        .bg(t.bg_elevated)
+                        .border_1()
+                        .border_color(t.border)
+                        .hover(move |s| s.bg(hover_bg))
                         .cursor_pointer()
-                        .child(div().text_sm().text_color(rgb(0xffffff)).child("+"))
+                        .child(div().text_sm().text_color(t.text_primary).child("+"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if display_val < max_display {
                                 let v = display_val.saturating_add(step_display).min(max_display);
@@ -143,20 +135,14 @@ pub(super) fn render_toggle(
     label: &str,
     desc: &str,
     value: bool,
+    has_border_bottom: bool,
     cx: &mut Context<StretchlySettingsView>,
     on_change: impl Fn(&mut StretchlySettingsView, bool, &mut Context<StretchlySettingsView>) + 'static,
 ) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
     let on_toggle = std::rc::Rc::new(on_change);
 
-    div()
-        .flex()
-        .justify_between()
-        .items_center()
-        .w_full()
-        .px(px(12.0))
-        .py(px(8.0))
-        .rounded(px(8.0))
-        .bg(rgba(0xffffff05))
+    settings_row(has_border_bottom)
         .child(
             div()
                 .flex()
@@ -165,13 +151,14 @@ pub(super) fn render_toggle(
                 .child(
                     div()
                         .text_sm()
-                        .text_color(rgb(0xf2f2f2))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(t.text_primary)
                         .child(label.to_string()),
                 )
                 .child(
                     div()
                         .text_xs()
-                        .text_color(rgba(0x94a3b870))
+                        .text_color(t.text_secondary)
                         .child(desc.to_string()),
                 ),
         )
@@ -182,7 +169,9 @@ pub(super) fn render_toggle(
                 .w(px(40.0))
                 .h(px(22.0))
                 .rounded_full()
-                .bg(if value { rgb(0x00d992) } else { rgb(0x3d3a39) })
+                .bg(if value { t.accent } else { t.bg_elevated })
+                .border_1()
+                .border_color(if value { t.accent } else { t.border })
                 .flex()
                 .items_center()
                 .px(px(2.0))
@@ -191,10 +180,14 @@ pub(super) fn render_toggle(
                 }))
                 .child(
                     div()
-                        .w(px(18.0))
-                        .h(px(18.0))
+                        .w(px(16.0))
+                        .h(px(16.0))
                         .rounded_full()
-                        .bg(rgb(0xffffff))
+                        .bg(if value {
+                            t.text_on_accent
+                        } else {
+                            t.text_secondary
+                        })
                         .when(value, |d: gpui::Div| d.ml(px(18.0))),
                 ),
         )
@@ -204,14 +197,11 @@ pub(super) fn render_stats_card(
     stats: &StretchlyStats,
     cx: &mut Context<StretchlySettingsView>,
 ) -> impl IntoElement {
-    div()
-        .w_full()
-        .p(px(12.0))
-        .rounded(px(8.0))
-        .bg(rgba(0xffffff05u32))
-        .flex()
-        .flex_col()
-        .gap(px(8.0))
+    let t = widget_core::theme::active_theme(cx).panel;
+    let danger_bg = widget_core::theme::with_alpha(t.danger, 0.16);
+    settings_card()
+        .p(px(16.0))
+        .gap(px(10.0))
         .child(
             div()
                 .flex()
@@ -220,30 +210,26 @@ pub(super) fn render_stats_card(
                 .child(
                     div()
                         .flex()
-                        .gap(px(16.0))
-                        .child(stat_chip("微休", stats.mini_breaks_done, rgb(0x00d992)))
-                        .child(stat_chip("长休", stats.long_breaks_done, rgb(0x38bdf8)))
-                        .child(stat_chip("跳过", stats.breaks_skipped, rgb(0xf87171)))
-                        .child(stat_chip("推迟", stats.breaks_postponed, rgb(0xfbbf24))),
+                        .gap(px(20.0))
+                        .child(stat_chip("微休", stats.mini_breaks_done, t.accent))
+                        .child(stat_chip("长休", stats.long_breaks_done, t.chart[1]))
+                        .child(stat_chip("跳过", stats.breaks_skipped, t.danger))
+                        .child(stat_chip("推迟", stats.breaks_postponed, t.warning)),
                 )
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .items_end()
+                        .gap(px(2.0))
                         .child(
                             div()
-                                .text_xs()
+                                .text_sm()
                                 .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(0x00d992))
+                                .text_color(t.accent)
                                 .child(format!("{} 分钟", stats.focus_minutes)),
                         )
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(rgba(0x94a3b870u32))
-                                .child("专注时长"),
-                        ),
+                        .child(div().text_xs().text_color(t.text_muted).child("专注时长")),
                 ),
         )
         .child(
@@ -251,27 +237,33 @@ pub(super) fn render_stats_card(
                 .flex()
                 .justify_between()
                 .items_center()
-                .child(div().text_xs().text_color(rgba(0x94a3b850u32)).child(
-                    if stats.date.is_empty() {
-                        "今天".to_string()
-                    } else {
-                        stats.date.clone()
-                    },
-                ))
+                .pt(px(8.0))
+                .border_t_1()
+                .border_color(t.border_subtle)
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(t.text_muted)
+                        .child(if stats.date.is_empty() {
+                            "今天".to_string()
+                        } else {
+                            stats.date.clone()
+                        }),
+                )
                 .child(
                     div()
                         .id("reset-stats-btn")
                         .px(px(10.0))
-                        .py(px(3.0))
-                        .rounded(px(4.0))
+                        .py(px(4.0))
+                        .rounded(px(t.shape.radius_control))
                         .border_1()
-                        .border_color(rgba(0xffffff15u32))
-                        .bg(rgba(0xffffff08u32))
-                        .hover(|s| s.bg(rgba(0xf8717130u32)))
+                        .border_color(t.border)
+                        .bg(t.bg_elevated)
+                        .hover(move |s| s.bg(danger_bg).text_color(t.danger))
                         .cursor_pointer()
                         .text_xs()
-                        .text_color(rgba(0xf8717180u32))
-                        .child("重置")
+                        .text_color(t.text_secondary)
+                        .child("重置统计")
                         .on_click(cx.listener(|_this, _, _, cx| {
                             cx.set_global(StretchlyLiveStats(StretchlyStats::default()));
                             cx.notify();
@@ -280,72 +272,78 @@ pub(super) fn render_stats_card(
         )
 }
 
-pub(super) fn render_action_buttons(cx: &mut Context<StretchlySettingsView>) -> impl IntoElement {
+pub(super) fn render_action_buttons(
+    saved_notice: Option<&str>,
+    cx: &mut Context<StretchlySettingsView>,
+) -> impl IntoElement {
+    let t = widget_core::theme::active_theme(cx).panel;
+    let accent_hover = widget_core::theme::with_alpha(t.accent, 0.86);
+    let warn_bg = widget_core::theme::with_alpha(t.warning, 0.10);
+    let warn_hover = widget_core::theme::with_alpha(t.warning, 0.18);
+    let warn_border = widget_core::theme::with_alpha(t.warning, 0.45);
+
     div()
-        .mt(px(14.0))
-        .pt(px(14.0))
+        .pt(px(12.0))
         .border_t_1()
-        .border_color(rgb(0x21262d))
+        .border_color(t.border_subtle)
         .flex()
-        .flex_col()
-        .gap(px(8.0))
+        .items_center()
+        .justify_between()
+        .gap(px(12.0))
         .child(
             div()
-                .id("save-btn")
-                .w_full()
-                .py(px(10.0))
-                .flex()
-                .justify_center()
-                .rounded(px(7.0))
-                .bg(rgb(0x00d992))
-                .hover(|s| s.bg(rgba(0x00d992ccu32)))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, win, cx| {
-                    this.save(cx);
-                    if let Ok(_h) = win.window_handle() {
-                        win.remove_window();
-                    }
-                    cx.defer(|_| {
-                        widget_core::trim_process_memory();
-                    });
-                }))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(0x050507))
-                        .child("保存并关闭"),
-                ),
+                .text_xs()
+                .text_color(t.success)
+                .child(saved_notice.unwrap_or("").to_string()),
         )
         .child(
             div()
-                .id("apply-now-btn")
-                .w_full()
-                .py(px(9.0))
                 .flex()
-                .justify_center()
-                .rounded(px(7.0))
-                .border_1()
-                .border_color(rgba(0xf59e0b60u32))
-                .bg(rgba(0xf59e0b0du32))
-                .hover(|s| s.bg(rgba(0xf59e0b20u32)))
-                .cursor_pointer()
-                .on_click(cx.listener(|this, _, win, cx| {
-                    this.save(cx);
-                    cx.set_global(crate::StretchlyApplyNow(true));
-                    if let Ok(_h) = win.window_handle() {
-                        win.remove_window();
-                    }
-                    cx.defer(|_| {
-                        widget_core::trim_process_memory();
-                    });
-                }))
+                .items_center()
+                .gap(px(10.0))
                 .child(
                     div()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(rgb(0xf59e0b))
-                        .child("立即生效（重置计时器）"),
+                        .id("stretchly-apply-now-btn")
+                        .px(px(14.0))
+                        .py(px(8.0))
+                        .rounded(px(t.shape.radius_control))
+                        .border_1()
+                        .border_color(warn_border)
+                        .bg(warn_bg)
+                        .hover(move |s| s.bg(warn_hover))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save(cx, "已保存并重置计时器");
+                            cx.set_global(crate::StretchlyApplyNow(true));
+                            cx.refresh_windows();
+                        }))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(t.warning)
+                                .child("立即生效（重置计时器）"),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("stretchly-save-btn")
+                        .px(px(18.0))
+                        .py(px(8.0))
+                        .rounded(px(t.shape.radius_control))
+                        .bg(t.accent)
+                        .hover(move |s| s.bg(accent_hover))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.save(cx, "配置已保存");
+                        }))
+                        .child(
+                            div()
+                                .text_sm()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.text_on_accent)
+                                .child("保存配置"),
+                        ),
                 ),
         )
 }

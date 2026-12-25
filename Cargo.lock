@@ -9846,6 +9846,7 @@ dependencies = [
  "gpui-pre",
  "gpui-shell",
  "hex",
+ "notify-rust",
  "raw-window-handle",
  "semver",
  "serde",

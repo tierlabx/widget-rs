@@ -178,15 +178,36 @@ GPUI Shell aligns closely with native GPUI fluent builder methods:
 
 ---
 
-## 6. Directory Locations & Live Reloading
+## 6. Host SDK, Permission Sandbox & Auto Settings (V2)
+
+### 6.1 `widget-rs` Host Module
+Every JS extension runs under an isolated `gpui-shell` `Policy` and can import from `"widget-rs"`:
+- Unprivileged basics: `version()`, `app_name()`, `get_theme()` (live snapshot across all 16 skins and surface modes).
+- Private config storage (restricted to this plugin's `config.json`, max 256 KB, atomic replace): `read_config(plugin_id?)`, `write_config(json)` or `write_config(plugin_id, json)`.
+- Explicit permission capabilities (declared in `manifest.json` `permissions`):
+  - `network:<host>`: Allow specific public hosts (wildcards, `localhost`, and private/loopback IPs are rejected).
+  - `desktop:open_url`: Allow `open_url(url)` (`http`/`https` only).
+  - `desktop:clipboard_write`: Allow `write_clipboard(text)`.
+  - `desktop:notify`: Allow `notify(title, body)`.
+  - `system:stats`: Allow `get_system_stats()` (1s-throttled read-only CPU/memory/uptime).
+
+### 6.2 `settings_schema` Auto-Generated Settings
+Set `"has_settings": true` and declare `settings_schema` entries (`text`, `number`, `boolean`, `select`, `secret`) in `manifest.json`. The host automatically registers a native form under **Settings -> Widgets**.
+
+See the ready-to-use starter template and `widget-rs.d.ts` at [docs/templates/js-widget-starter/](../templates/js-widget-starter/).
+
+---
+
+## 7. Directory Locations & Live Reloading
 
 ### Extension Search Paths
 `widget-rs` automatically discovers extensions from:
-1. **User Directory**: `%APPDATA%/tierlabx/widget-rs/extensions/`
-2. **Local Directory**: `./extensions/` relative to the executable
+1. **Dev Link Directories (priority + hot-reload Watcher)**: Added via **Widgets -> Link Dev Folder**.
+2. **User Directory**: `%APPDATA%/tierlabx/widget-rs/extensions/`
+3. **Local Directory**: `./extensions/` relative to the executable
 
 ### Dashboard Management
 1. Open the **Dashboard** and select the **Widgets** catalog.
 2. Click the **JS Extensions** filter tab at the top to display all dynamic JavaScript widgets.
-3. Click **Open Extension Folder** to jump directly to the extensions directory in File Explorer.
-4. After editing `main.js`, click **Refresh Extensions** to instantly hot-reload changes without restarting the app.
+3. Click **Link Dev Folder** to mount a local development folder with automatic hot reload on file save, or **Open Extension Folder** to open the user extensions directory.
+4. Use the card's reload action or **Refresh Extensions** to reload changes without restarting the app.
